@@ -1,0 +1,1 @@
+{"name":"kphim","private":true,"type":"module","dependencies":{"@neondatabase/serverless":"^1.2.2","fast-xml-parser":"^5.12.2"}}

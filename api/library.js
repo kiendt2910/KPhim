@@ -6,6 +6,8 @@ export default async function handler(req,res){
  const sql=neon(process.env.DATABASE_URL.trim())
  const {kind,q,page,ids,familyOf}=req.query
  const text=norm(String(q||'').slice(0,100))
+ const words=text.split(' ').filter(Boolean).slice(0,12)
+ const compact=text.length>=5?text.replaceAll(' ',''):''
  const index=Math.max(0,Math.min(2000,parseInt(page)||0))
  const genre=String(req.query.genre||'').slice(0,64)
  const country=String(req.query.country||'').slice(0,64)
@@ -50,17 +52,18 @@ export default async function handler(req,res){
    return res.json({rows:[...selected.values()],trackingEnabled})
   }
   const single=parts||selected.length
-  const where=parts?sql`c.family=(select family from catalog_meta where movie_id=${parts})`:
-   selected.length?sql`m.id=any(${selected}::int[])`:sql`
-   (${type}='' or m.data->>'kind'=${type})
+  const filters=sql`(${type}='' or m.data->>'kind'=${type})
    and (${genre}='' or c.genres @> array[${genre}]::text[])
    and (${country}='' or string_to_array(m.data->>'country',', ') @> array[${country}]::text[])
-   and (${year}='' or m.data->>'year'=${year})
-   and (${text}='' or strpos(m.search_text,${text})>0 or strpos(c.aliases,${text})>0)`
+   and (${year}='' or m.data->>'year'=${year})`
+  // Every word may match a different field; the compact form lets "spiderman" find "spider man".
+  const find=(match,score)=>{
+   const where=parts?sql`c.family=(select family from catalog_meta where movie_id=${parts})`:
+   selected.length?sql`m.id=any(${selected}::int[])`:sql`${filters} and ${match}`
   const rank=single?sql`1`:sql`row_number() over(partition by coalesce(c.family,m.id::text) order by c.part,m.id)`
-  const order=parts?sql`p.part,p.id`:sql`p.playable desc,p.modified desc,p.id`
-  const rows=await sql`with ranked as (
-    select m.id,m.modified,m.playable,c.part,${rank} as rn
+  const order=parts?sql`p.part,p.id`:sql`p.playable desc,p.score desc,p.modified desc,p.id`
+  return sql`with ranked as (
+    select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part,${rank} as rn
     from movies m left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
     where m.data->>'adult' is null and ${where}
    ), picks as (
@@ -72,8 +75,21 @@ export default async function handler(req,res){
     'country',data->>'country','genre',data->>'genre','original',data->>'original') as data
    from picks p join movies m on m.id=p.id
    left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key order by ${order}`
+  }
+  let rows=await find(sql`(${text}='' or strpos(m.search_text,${text})>0 or strpos(c.aliases,${text})>0
+    or not exists(select 1 from unnest(${words}::text[]) w where strpos(' '||m.search_text||' '||coalesce(c.aliases,''),' '||w)=0)
+    or (${compact}<>'' and strpos(replace(m.search_text,' ',''),${compact})>0))`,
+   sql`case when ${text}='' then 0 when strpos(m.search_text,${text})=1 then 2 when strpos(' '||m.search_text,' '||${text})>0 then 1 else 0 end`)
+  let fuzzy=false
+  if(!rows.length&&!single&&!index&&text.length>=4){
+   // Needs scripts/search.sql. 42883 means the extension is not installed yet.
+   try{
+    rows=(await find(sql`word_similarity(${text},m.search_text)>=0.5`,sql`word_similarity(${text},m.search_text)`)).slice(0,24)
+    fuzzy=rows.length>0
+   }catch(e){if(e.code!=='42883')throw e}
+  }
   for(const row of rows)row.genres??=genres([row.data.genre])
   res.setHeader('Cache-Control',selected.length?'private, max-age=60':'public, s-maxage=900, stale-while-revalidate=1800')
-  res.json({rows:single?rows:rows.slice(0,40),more:!single&&rows.length>40})
+  res.json({fuzzy,rows:single?rows:rows.slice(0,40),more:!single&&rows.length>40})
  }catch(e){console.warn('Library unavailable',e.code);res.status(503).json({error:'Library unavailable'})}
 }

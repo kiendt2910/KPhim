@@ -1,0 +1,33 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Đăng nhập • KPhim</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;background:#101114;color:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+form{width:min(380px,100%);background:#1b1d21;border:1px solid #ffffff18;border-radius:18px;padding:30px 26px}
+svg{display:block;color:#ff2938}h1{font-size:24px;margin:18px 0 4px}p{margin:0 0 20px;color:#b9bcc5;font-size:14px}
+label{display:block;font-size:14px;margin-bottom:14px}
+input{display:block;width:100%;height:48px;margin-top:6px;padding:0 14px;border-radius:10px;border:1px solid #535358;background:#111215;color:#fff;font:inherit}
+button{width:100%;height:48px;margin-top:6px;border:0;border-radius:10px;background:#fff;color:#111;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6}input:focus-visible,button:focus-visible{outline:3px solid #ff7b80;outline-offset:2px}
+#error{color:#ffb7b6;margin:14px 0 0;min-height:21px}
+</style>
+<form>
+<svg viewBox="0 0 32 34" width="34" fill="currentColor" aria-hidden="true"><path d="M1 1h7v13L21 1h10L16 16l15 17H21L8 19v14H1z"/><path fill="#fff" d="M22 12l9 5-9 5z"/></svg>
+<h1>Đăng nhập KPhim</h1><p>Trang cá nhân, chỉ dành cho người có tài khoản.</p>
+<label>Tài khoản<input name="user" autocomplete="username" autocapitalize="none" required autofocus></label>
+<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
+<button>Đăng nhập</button><p id="error" role="alert"></p>
+</form>
+<script>
+const form=document.querySelector('form'),error=document.querySelector('#error'),button=document.querySelector('button')
+form.onsubmit=async e=>{
+ e.preventDefault();error.textContent='';button.disabled=true
+ try{
+  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:form.user.value,password:form.password.value})})
+  // The fragment survives the redirect here, so a shared film link still opens after login.
+  if(r.ok)return location.replace('/'+location.hash)
+  error.textContent=(await r.json().catch(()=>({}))).error||'Không đăng nhập được. Hãy thử lại.'
+ }catch{error.textContent='Mất kết nối. Hãy thử lại.'}
+ button.disabled=false
+}
+</script></html>

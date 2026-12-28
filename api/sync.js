@@ -17,7 +17,7 @@ export default async function handler(req,res){
  if(rows.length)await sql`insert into kphim_videos(code,title,channel,genre,lang,published)
  select code,title,channel,genre,lang,published from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
  as x(code text,title text,channel text,genre text,lang text,published timestamptz)
- on conflict(code) do update set title=excluded.title,checked=now(),genre=excluded.genre,channel=excluded.channel`
+ on conflict(code) do update set title=excluded.title,checked=now(),genre=excluded.genre,lang=excluded.lang,channel=excluded.channel`
  res.status(rows.length&&report.titles?200:503).json({...report,success,total:feeds.length,count:rows.length})
 }
 

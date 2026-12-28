@@ -104,7 +104,7 @@ dialog .actions button{backdrop-filter:none}
  .page{padding-top:0}
  .facetbar{grid-template-columns:repeat(2,minmax(0,1fr))}
  footer{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
- .mobile-nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px 5px calc(8px + env(safe-area-inset-bottom));gap:2px;margin:0;background:#18191df5;border-top:1px solid #ffffff25;box-shadow:0 -5px 20px #0005}
+ .mobile-nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 5px calc(8px + env(safe-area-inset-bottom));gap:2px;margin:0;background:#18191df5;border-top:1px solid #ffffff25;box-shadow:0 -5px 20px #0005}
  .mobile-nav button{display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:51px;min-width:0;font-size:11px;line-height:1.25;color:#b9bcc5;border:0}
  .mobile-nav button svg{width:23px;height:23px}
  .mobile-nav button.active{color:white;font-weight:600}
@@ -121,3 +121,14 @@ dialog .actions button{backdrop-filter:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 .hero{touch-action:pan-y} .hero .dots button{flex:none}
+/* Arial Black has no Vietnamese glyphs, so headings use the system face that does. */
+h1,h1.long{font-family:inherit;font-weight:800}
+.episode-tools{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.episode-tools>*{margin:0}
+.episode-tools input{margin:0;width:104px;height:44px;padding:0 12px;border-radius:10px;border:1px solid #424248;background:#1c1c21;color:#eee}
+.episode-tools button,.player-actions button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #ffffff38;background:#ffffff0e}
+.episode-tools button:hover,.player-actions button:hover{border-color:#fff;background:#353539}
+.episode-tools span{color:#ffb7b6;font-size:14px}
+.player-actions{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0 18px}
+#logout{min-height:44px;padding:0 6px;text-decoration:underline;text-underline-offset:4px}
+.group{margin-bottom:34px}.page .group h2{margin-bottom:14px}

@@ -17,6 +17,6 @@ export default async function handler(req,res){
   if(!row)return res.status(404).end()
   const result=await resolve(row)
   res.setHeader('Cache-Control','public, s-maxage='+(result.items?.length?600:120))
-  res.json({...result,description:row.data.description||result.description,quality:row.data.quality,duration:row.data.duration})
+  res.json({...result,description:row.data.description||result.description,quality:row.data.quality,duration:row.data.duration,imdb:row.data.imdb})
  }catch{res.status(503).json({error:'Provider unavailable'})}
 }

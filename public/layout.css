@@ -151,3 +151,11 @@ dialog .related .rowhead{padding-inline:0}
 
 .providers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .providers button[aria-pressed=true]{background:#f4f7fc;color:#101219}
+.hero-controls{position:absolute;top:12px;right:12px;display:flex;gap:6px;z-index:2}
+.hero-controls button{width:44px;height:44px;border-radius:50%;background:#111827bb;color:white;font:28px/1 system-ui}
+.hero-controls button:hover{background:#111827}
+@media(max-width:700px){
+ .hero-controls{top:auto;bottom:4px;right:6px;gap:0}
+ .hero .dots button{width:clamp(25px,10vw,44px)}
+ .hero .dots{left:6px;max-width:calc(100% - 104px)}
+}

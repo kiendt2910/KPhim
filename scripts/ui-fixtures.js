@@ -39,6 +39,22 @@ try{
    return route.abort()
   })
   await p.goto('https://fixture.test/')
+  await p.waitForSelector('.hero-controls')
+  await p.waitForSelector('.rail .card')
+  const latency=await p.evaluate(()=>{
+   const hero=()=>document.querySelector('.hero h1').textContent
+   const rail=[...document.querySelectorAll('.rail')].find(r=>r.scrollWidth>r.clientWidth)
+   const title=hero(),start=performance.now()
+   document.querySelector('[data-direction="1"]').click()
+   if(hero()===title)throw Error('No immediate hero change')
+   document.querySelector('[data-direction="-1"]').click()
+   if(hero()!==title)throw Error('Hero reverse failed')
+   rail.closest('section').querySelector('.arrows button:last-child').click()
+   if(rail.scrollLeft<=0)throw Error('No immediate row change')
+   return performance.now()-start
+  })
+  console.log(width,'hero next/back + row scroll ms',latency)
+  assert.ok(latency<1000)
   await p.click('#search')
   await p.fill('input','empty')
   await p.waitForSelector('#pager:text("Không có phim")')

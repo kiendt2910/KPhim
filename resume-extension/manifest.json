@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "KPhim · Giữ vị trí xem",
+  "version": "1.0.0",
+  "description": "Ghi nhớ thời gian của từng tập khi đổi trình phát trên KPhim. Dữ liệu chỉ lưu trên máy.",
+  "content_scripts": [
+    {
+      "matches": ["https://kphim-vietsub.vercel.app/*"],
+      "js": ["home.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://player.phimapi.com/player/*", "https://playembed.vip/player/*", "https://*.streamvsmov.com/video/*", "https://*.streamc.xyz/embed.php*"],
+      "all_frames": true,
+      "js": ["media.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

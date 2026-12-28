@@ -140,7 +140,23 @@ function row(title,ids,variant=''){
 }
 function slide(b,n){
  const r=b.closest('section').lastElementChild
- r.scrollBy({left:n*r.clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ const step=r.children[1]?.offsetLeft-r.children[0]?.offsetLeft
+ const distance=step>0?step*Math.max(1,Math.floor((r.clientWidth+1)/step)):r.clientWidth
+ r.scrollBy({left:n*distance,behavior:'instant'})
+}
+function cycleHero(direction){
+ const count=Math.min(highlights.length||4,5)
+ featureAt((hero+direction+count)%count,true)
+ $('.hero [data-direction="'+direction+'"]')?.focus({preventScroll:true})
+}
+function warmHero(){
+ const ids=highlights.length?highlights.slice(0,5):[0,1,2,3]
+ if(navigator.connection?.saveData)return
+ for(const direction of [-1,1]){
+  const img=new Image()
+  img.fetchPriority='low'
+  img.src=thumb(ids[(hero+direction+ids.length)%ids.length])
+ }
 }
 let heroTimer,heroTouch=null
 function startHeroTimer(){
@@ -231,6 +247,7 @@ function render(){
  const related=watched.length?homeIds.filter(i=>!watched.includes(i)&&displayGenres(i).some(g=>displayGenres(watched[0]).includes(g))):[]
  const excluded=new Set([...watched,...savedIds,...highlights,...related])
  const list=g=>homeIds.filter(i=>films[i][4]===g&&!excluded.has(i))
+ const positions=new Map([...main.querySelectorAll('section')].map(s=>[s.querySelector('h2')?.textContent,s.querySelector('.rail')?.scrollLeft]))
  main.innerHTML=banner(selected,picks)+
  row('Tiếp tục xem',watched,'resume-shelf')+
  row('Tuyển chọn của KPhim',highlights.filter(i=>i!==selected&&!watched.includes(i)))+
@@ -243,6 +260,11 @@ function render(){
  row('Anime Vietsub',shows.filter(i=>films[i][4]==='Anime'&&films[i][11]==='Vietsub'))+
  row('Phim bộ trên YouTube',shows.filter(i=>films[i][4]==='Phim bộ'&&films[i][11]!=='Engsub'))+
  row('Phim ngắn',all.filter(i=>i!==selected))
+ for(const section of main.querySelectorAll('section')){
+  const left=positions.get(section.querySelector('h2')?.textContent)
+  if(left)section.querySelector('.rail').scrollTo({left,behavior:'instant'})
+ }
+ warmHero()
  startHeroTimer()
 }
 function go(n,kind='Tất cả'){filter=kind;clearFacets();page=n;query='';syncAddress(true,null);render();scrollTo(0,0)}
@@ -635,6 +657,7 @@ function featureAt(n,automatic=false){
  hero=n
  const picks=highlights.length?highlights:[0,1,2,3]
  $('.hero').outerHTML=banner(picks[n],picks)
+ warmHero()
  if(!automatic)$('.dots .on')?.focus({preventScroll:true})
  startHeroTimer()
 }
@@ -650,6 +673,7 @@ function banner(i,picks){
  const featured=picks.slice(0,5)
  const bannerLabel=d?.reason==='weekly'?'ĐƯỢC XEM NHIỀU · 7 NGÀY':d?.reason==='recent'?'CẬP NHẬT GẦN ĐÂY':'PHIM NỔI BẬT'
  return `<div class="hero" style="--art:url('${thumb(i)}')">
+ <div class="hero-controls"><button aria-label="Phim nổi bật trước" data-direction="-1" onclick="cycleHero(-1)">‹</button><button aria-label="Phim nổi bật sau" data-direction="1" onclick="cycleHero(1)">›</button></div>
  <div class="copy"><small><span>K</span> ${bannerLabel}</small>
  <h1 class="${dune?'dune':name.length>13?'long':''}">${heading}</h1>
  <div class="meta"><b>${i>0?'YouTube':'Vietsub'}</b>${y}<i></i>${length}<i></i>${genres}</div>

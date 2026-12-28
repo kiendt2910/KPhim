@@ -1,0 +1,61 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+const dir=path.resolve('resume-extension')
+const ctx=await chromium.launchPersistentContext('',{channel:'msedge',headless:true,
+ args:['--disable-extensions-except='+dir,'--load-extension='+dir]})
+try{
+ const p=await ctx.newPage()
+ p.setDefaultTimeout(6500)
+ const app='https://kphim-vietsub.vercel.app'
+ const urls=['https://player.phimapi.com/player/?url=fixture','https://v1.streamvsmov.com/video/fixture','https://playembed.vip/player/fixture/sub']
+ await p.route('**/*',async r=>{
+  const u=new URL(r.request().url())
+  if(u.origin===app){
+   if(u.pathname==='/api/movies'&&u.searchParams.has('check'))return r.fulfill({json:{state:'available'}})
+   if(u.pathname==='/api/movies')return r.fulfill({json:{items:[1,2].map(n=>({name:'Tập '+n,url:urls[0],options:urls.map((url,i)=>({provider:'P'+i,url}))}))}})
+   if(u.pathname==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:'Phim bộ'}}]}})
+   if(u.pathname==='/api/catalog')return r.fulfill({json:[]})
+   if(['/','/app.js','/style.css','/layout.css','/spotlight.js','/classics.js'].includes(u.pathname))
+    return r.fulfill({path:'public'+(u.pathname==='/'?'/index.html':u.pathname)})
+  }
+  if(!urls.includes(u.href))return r.abort()
+  // Silent, seekable local media. No requests go to any provider.
+  await r.fulfill({contentType:'text/html',body:`<video controls></video><script>
+   const len=8000*180,b=new ArrayBuffer(44+len),d=new DataView(b)
+   new Uint8Array(b).fill(128,44)
+   function str(i,s){for(const c of s)d.setUint8(i++,c.charCodeAt(0))}
+   str(0,'RIFF');str(8,'WAVEfmt ');str(36,'data')
+   for(const [offset,val] of [[4,len+36],[16,16],[24,8000],[28,8000],[40,len]])d.setUint32(offset,val,true)
+   for(const [offset,val] of [[20,1],[22,1],[32,1],[34,8]])d.setUint16(offset,val,true)
+   document.querySelector('video').src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}))
+  </script>`})
+ })
+ await p.goto(app+'/#/tim?phim=m1000011&tap=1')
+ const video=()=>p.frameLocator('article iframe').locator('video')
+ const seek=async t=>{
+  await video().evaluate(async(v,t)=>{
+   if(!v.readyState)await new Promise(r=>v.addEventListener('loadedmetadata',r,{once:true}))
+   v.currentTime=t
+  },t)
+  await p.waitForFunction(t=>Object.keys(localStorage).some(k=>k.includes('kphim:time:')&&JSON.parse(localStorage[k]).time===t),t)
+ }
+ const check=async t=>{
+  await p.waitForSelector('article [role=status]:text("Tiếp tục từ")')
+  assert.ok(Math.abs(await video().evaluate(v=>v.currentTime)-t)<.5)
+ }
+ await seek(71.25)
+ await p.click('button:text("P1")')
+ await check(71.25)
+ await p.click('button:text("P2")')
+ await check(71.25)
+ await p.click('button:text("Tập sau")')
+ await seek(29)
+ await p.click('button:text("Tập trước")')
+ await check(71.25)
+ await p.route('**/api/movies?*check=1*',r=>r.fulfill({json:{state:r.request().url().includes('provider=P1')?'failed':'available'}}))
+ await p.click('button:text("P1")')
+ await p.waitForSelector('.providers button[aria-pressed=true]:text("P0")')
+ await check(71.25)
+ console.log('PASS manual switch, isolated episodes, automatic fallback',await video().evaluate(v=>v.currentTime))
+}finally{await ctx.close()}

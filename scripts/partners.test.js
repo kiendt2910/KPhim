@@ -1,11 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parsePartner,savePartners,collectPartners} from '../lib/partners.js'
-import {combine,resolve} from '../lib/playback.js'
+import {combine,resolve,checkEmbed} from '../lib/playback.js'
 
 const sample=()=>({movie:{slug:'demo',name:'Demo',tmdb:{type:'tv',id:123,season:2}},
  episodes:[{server_name:'Vietsub #1',server_data:[{name:'01',link_embed:'https://playembed.vip/player/test/sub'}]}]})
 const parse=d=>parsePartner('vod','demo',d)
+test('check only the selected episode and distinguish blocked, unavailable and unknown',async t=>{
+ const result=combine([parse(sample())])
+ let response
+ const mock=t.mock.method(globalThis,'fetch',async()=>response)
+ const check=()=>checkEmbed(result,'Tập 1','VodPhim')
+ assert.equal(await checkEmbed(result,'2','VodPhim'),'unknown')
+ assert.equal(mock.mock.callCount(),0)
+ for(const status of [403,404,410,503]){
+  response=new Response(null,{status})
+  assert.equal(await check(),'failed')
+ }
+ response=new Response(null,{headers:{'X-Frame-Options':'SAMEORIGIN'}})
+ assert.equal(await check(),'failed')
+ response=new Response(null,{headers:{'Content-Security-Policy':'frame-ancestors *'}})
+ assert.equal(await check(),'available')
+ response=new Response(null,{status:302})
+ assert.equal(await check(),'unknown')
+})
 test('Vietsub only, separate seasons, no trailer, or fake host',()=>{
  const d=sample()
  assert.equal(parse(d).record.key,'t:tv:123:2')

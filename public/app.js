@@ -570,7 +570,8 @@ function recordPlayerOpen(i){
  }catch{}
 }
 
-function stream(i,requested,choice){
+let sourceCheck
+function stream(i,requested,choice,failed=new Set()){
  let n=requested??times[i]?.episode??0
  const items=sources.get(i).items
  const last=times[i]
@@ -589,7 +590,29 @@ function stream(i,requested,choice){
  markOpen(i,n)
  const step=(to,label)=>items[to]?`<button onclick="stream(${i},${to})">${label}</button>`:''
  box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><p>${escapeText(selected.provider)} · Vietsub</p>${switcher}<div class="player-actions">${step(n-1,'‹ Tập trước')}${step(n+1,'Tập sau ›')}<button onclick="details(${i})">Thông tin phim</button></div>${items.length>1?episodeButtons(i,n):''}</div>`
- $('article iframe').src=selected.url
+ sourceCheck?.abort()
+ const frame=$('article iframe')
+ const notice=document.createElement('p')
+ notice.setAttribute('role','status')
+ frame.nextElementSibling.querySelector('p').after(notice)
+ if(failed.size)notice.textContent='Đã chuyển sang '+selected.provider+' cho cùng tập.'
+ const controller=sourceCheck=new AbortController()
+ function fail(){
+  if(!frame.isConnected||!modal.open||current!==i||failed.has(selected.url))return
+  failed.add(selected.url)
+  const next=options.findIndex(o=>!failed.has(o.url))
+  if(next!==-1)return stream(i,n,next,failed)
+  notice.textContent='Không còn nguồn khác cho tập này. Hãy thử lại sau.'
+ }
+ frame.onerror=fail
+ frame.src=selected.url
+ if(options.length>1){
+  const params=new URLSearchParams({id:-i,check:1,episode:item.name,provider:selected.provider})
+  fetch('/api/movies?'+params,{signal:controller.signal})
+   .then(r=>r.ok?r.json():null)
+   .then(data=>{if(data?.state==='failed')fail()})
+   .catch(()=>{})
+ }
  recordPlayerOpen(i)
  modal.scrollTop=0
  times[i]={episode:n,provider:selected.provider,name:String(item.name),date:Date.now()}

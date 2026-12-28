@@ -1,5 +1,5 @@
 import {neon} from '@neondatabase/serverless'
-import {resolve} from '../lib/playback.js'
+import {resolve,checkEmbed} from '../lib/playback.js'
 export default async function handler(req,res){
  const sql=neon(process.env.DATABASE_URL.trim())
  try{
@@ -16,6 +16,13 @@ export default async function handler(req,res){
     from movies m join movie_sources s on s.movie_id=m.id where m.id=${Number(id)} group by m.id`
   if(!row)return res.status(404).end()
   const result=await resolve(row)
+  if(req.query.check==='1'){
+   const {episode,provider}=req.query
+   if(typeof episode!=='string'||episode.length>120||typeof provider!=='string'||provider.length>40)return res.status(400).end()
+   const state=await checkEmbed(result,episode,provider)
+   res.setHeader('Cache-Control','public, s-maxage=45')
+   return res.json({state})
+  }
   res.setHeader('Cache-Control','public, s-maxage='+(result.items?.length?600:120))
   res.json({...result,description:row.data.description||result.description,quality:row.data.quality,duration:row.data.duration,imdb:row.data.imdb})
  }catch{res.status(503).json({error:'Provider unavailable'})}

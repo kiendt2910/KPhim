@@ -10,6 +10,7 @@ try{
   const p=await browser.newPage({reducedMotion:"reduce",viewport:{width,height:860}})
   p.setDefaultTimeout(5000)
   const errors=[]
+  let broken=[]
   p.on('pageerror',err=>errors.push(err.message))
   await p.route('**/*',async route=>{
    const url=new URL(route.request().url())
@@ -18,6 +19,10 @@ try{
    if(path==='/api/catalog'){
     if(p.url().includes('orion'))await new Promise(resolve=>setTimeout(resolve,750))
     return route.fulfill({json:[{id:123,code:'abcdefghijk',title:'Orion · Tập 1',channel:'Demo',genre:'Anime',lang:'Engsub',published:'2024-01-01'}]})
+   }
+   if(path==='/api/movies'&&url.searchParams.has('check')){
+    const failed=broken.includes(url.searchParams.get('provider'))
+    return route.fulfill({json:{state:failed?'failed':'available'}})
    }
    if(path==='/api/library'){
     const params=url.searchParams
@@ -53,6 +58,17 @@ try{
   await p.click('.providers button:text("VSMOV")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),'about:blank#vs')
   assert.match(await p.evaluate(()=>location.hash),/tap=2$/)
+  broken=['VodPhim']
+  await p.click('.providers button:text("VodPhim")')
+  await p.waitForSelector('article [role=status]:text("Đã chuyển")')
+  assert.equal(await p.locator('.providers [aria-pressed=true]').innerText(),'VSMOV')
+  assert.match(await p.evaluate(()=>location.hash),/tap=2$/)
+  assert.equal(await p.locator('.episodes .selected').innerText(),'Tập 2')
+  broken=['VodPhim','VSMOV']
+  await p.click('.providers button:text("VodPhim")')
+  await p.waitForSelector('article [role=status]:text("Không còn nguồn")')
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.times)[-1000101].episode),1)
+  broken=[]
   await p.click('article button:text("Thông tin phim")')
   await p.click('.switcher button:text("Mùa 2")')
   assert.equal(await p.locator('#favorite').getAttribute('aria-pressed'),'false')

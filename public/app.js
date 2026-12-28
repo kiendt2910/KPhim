@@ -11,10 +11,11 @@ const films=[
 ]
 const $=s=>document.querySelector(s), main=$('main'),modal=$('dialog'),box=$('article')
 let saved=JSON.parse(localStorage.saved||'[]'),times=JSON.parse(localStorage.times||'{}'),page=0,hero=0,query='',current=0,yt,timer
-const all=films.map((_,i)=>i),historyIds=()=>[...remote,...all].filter(i=>times[i]?.t>2).sort((a,b)=>times[b].date-times[a].date)
+const all=films.map((_,i)=>i),historyIds=()=>[...movies,...remote,...all].filter(i=>(i<0?times[i]:times[i]?.t>2)).sort((a,b)=>times[b].date-times[a].date)
 
 let filter='Tất cả',remote=[],shows=[],groups=new Map()
-const thumb=i=>i<9?'/'+films[i][0]+'.webp':'https://i.ytimg.com/vi/'+films[i][5]+'/hqdefault.jpg'
+const movies=[],sources=new Map()
+const thumb=i=>i<0?films[i][0]:i<9?'/'+films[i][0]+'.webp':'https://i.ytimg.com/vi/'+films[i][5]+'/hqdefault.jpg'
 const title=i=>films[i][7]||films[i][1]
 const episodes=i=>groups.get(title(i))||[]
 const ep=i=>films[i][8]
@@ -28,7 +29,7 @@ function picker(i){
 }
 function info(i){
  const [id,name,y,m,g,,desc]=films[i]
- return `<div class="meta">${y} · ${m?m+" phút":episodes(i).length+" tập có sẵn"} · ${g} <b>${i&&i<9?'YouTube':'Vietsub'}</b></div><p>${desc}</p><div class="actions"><button onclick="play(${i})"><svg width="18" height="20" viewBox="0 0 18 20"><path fill="currentColor" d="M1 1L17 10 1 19Z"/></svg>${times[i]?.t?'Xem tiếp':'Xem ngay'}</button><button onclick="saveFilm(${i})"><span style="font-size:24px">${saved.includes(i)?'✓':'＋'}</span>Danh sách của tôi</button></div>`
+ return `<div class="meta">${y} · ${m?m+" phút":episodes(i).length+" tập có sẵn"} · ${g} <b>${i>0&&i<9?'YouTube':'Vietsub'}</b></div><p>${desc}</p><div class="actions"><button onclick="play(${i})"><svg width="18" height="20" viewBox="0 0 18 20"><path fill="currentColor" d="M1 1L17 10 1 19Z"/></svg>${times[i]?.t?'Xem tiếp':'Xem ngay'}</button><button onclick="saveFilm(${i})"><span style="font-size:24px">${saved.includes(i)?'✓':'＋'}</span>Danh sách của tôi</button></div>`
 }
 function saveFilm(i){
  saved=saved.includes(i)?saved.filter(n=>n!==i):[i,...saved]
@@ -39,7 +40,7 @@ function saveFilm(i){
 function cards(ids,grid=false){
  return `<div class="${grid?'grid':'rail'}">${ids.map(i=>{
  const [id,name,,m]=films[i],t=times[i]
- return `<button class="card" onclick="details(${i})"><span class="art"><img loading="lazy" src="${thumb(i)}" alt="">${i&&i<9?'':'<em>Vietsub</em>'}<b>${m?m+" phút":page===2||page===3||t?"Tập "+ep(i):episodes(i).length+" tập"}</b>${t?'<i style="width:'+t.t/t.d*100+'%"></i>':''}</span><strong>${title(i)}</strong></button>`
+ return `<button class="card" onclick="details(${i})"><span class="art"><img loading="lazy" src="${thumb(i)}" alt="">${i>0&&i<9?'':'<em>Vietsub</em>'}<b>${i<0?films[i][3]:m?m+" phút":page===2||page===3||t?"Tập "+ep(i):episodes(i).length+" tập"}</b>${t?.d?'<i style="width:'+t.t/t.d*100+'%"></i>':''}</span><strong>${title(i)}</strong></button>`
  }).join('')}</div>`
 }
 function row(title,ids){
@@ -52,14 +53,14 @@ function slide(b,n){
 function render(){
  document.querySelectorAll('nav button').forEach((b,i)=>{b.classList.toggle('active',i===page);b.onclick=()=>go(i)})
  if(page){
- main.innerHTML=`<div class="page"><h2>${['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim'][page]}</h2>${page===4?'<input type="search" aria-label="Tên phim hoặc thể loại" placeholder="Tên phim hoặc thể loại…">':''}${page===1?'<div class="filters">'+["Tất cả","Vietsub","Phim bộ","Anime","Phim ngắn"].map(f=>'<button class="'+(filter===f?"selected":"")+'">'+f+'</button>').join("")+"</div>":""}<div id="results"></div></div>`
+ main.innerHTML=`<div class="page"><h2>${['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim'][page]}</h2>${page===4?'<input type="search" aria-label="Tên phim hoặc thể loại" placeholder="Tên phim hoặc thể loại…">':''}${page===1?'<div class="filters">'+["Tất cả","Vietsub","Phim lẻ","Phim bộ","Anime","Hoạt hình","TV Shows","Phim ngắn"].map(f=>'<button class="'+(filter===f?"selected":"")+'">'+f+'</button>').join("")+"</div>":""}<div id="results"></div></div>`
  document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filter=b.textContent;render()})
  const fill=()=>{
  const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d')
- const ids=(page===2?saved:page===3?historyIds():[...shows,...all].filter(i=>{
- const type=i<9?'Phim ngắn':films[i][4]
- const vi=i===0||i>=9
- return (page!==1||filter==='Tất cả'||filter===type||filter==='Vietsub'&&vi)&&norm([title(i),type,films[i][4],films[i][9],vi?'vietsub':''].join(' ')).includes(norm(query))
+ const ids=(page===2?saved:page===3?historyIds():[...movies,...shows,...all].filter(i=>{
+ const type=i<0?films[i][4]:i<9?'Phim ngắn':films[i][4]
+ const vi=i<=0||i>=9
+ return (page!==1||filter==='Tất cả'||filter===type||filter==='Vietsub'&&vi)&&norm([title(i),type,films[i][4],films[i][9],films[i][2],vi?'vietsub':''].join(' ')).includes(norm(query))
  })).filter(i=>films[i])
  $('#results').innerHTML=ids.length?cards(ids,true):'<p>'+({2:'Bạn chưa lưu phim nào.',3:'Bạn chưa xem phim nào.'}[page]||'Không tìm thấy phim phù hợp.')+'</p>'
  }
@@ -67,11 +68,12 @@ function render(){
  fill();return
  }
  const [id,name]=films[hero]
- main.innerHTML=`<div class="hero" style="--art:url('/${id}.webp')"><div class="copy"><small>PHIM NỔI BẬT</small><h1 class="${name.length>7?'long':''}">${name}</h1>${info(hero)}</div><div class="dots">${[0,1,2,3].map(i=>`<button class="${hero===i?'on':''}" aria-label="${films[i][1]}" onclick="hero=${i};render()"></button>`).join('')}</div></div>`+row('Tiếp tục xem',historyIds())+row('Phim bộ Vietsub',shows.filter(i=>films[i][4]==='Phim bộ'))+row('Anime Vietsub',shows.filter(i=>films[i][4]==='Anime'))+row('Phim ngắn',all.filter(i=>i!==hero).concat(hero))+row('Phiêu lưu & kỳ ảo',[0,8,1,6,2,5])+row('Một chút hài hước',[4,7,3])
+ main.innerHTML=`<div class="hero" style="--art:url('/${id}.webp')"><div class="copy"><small>PHIM NỔI BẬT</small><h1 class="${name.length>7?'long':''}">${name}</h1>${info(hero)}</div><div class="dots">${[0,1,2,3].map(i=>`<button class="${hero===i?'on':''}" aria-label="${films[i][1]}" onclick="hero=${i};render()"></button>`).join('')}</div></div>`+row('Tiếp tục xem',historyIds())+row('Phim lẻ Vietsub',movies.filter(i=>films[i][4]==='Phim lẻ'))+row('Phim bộ Vietsub',[...shows,...movies].filter(i=>films[i][4]==='Phim bộ'))+row('Hoạt hình',movies.filter(i=>films[i][4]==='Hoạt hình'))+row('TV Shows',movies.filter(i=>films[i][4]==='TV Shows'))+row('Anime Vietsub',shows.filter(i=>films[i][4]==='Anime'))+row('Phim ngắn',all.filter(i=>i!==hero).concat(hero))+row('Phiêu lưu & kỳ ảo',[0,8,1,6,2,5])+row('Một chút hài hước',[4,7,3])
 }
 function go(n){filter='Tất cả';page=n;query='';render();scrollTo(0,0)}
 $('#logo').onclick=()=>go(0);$('#search').onclick=()=>go(4);$('#profile').onclick=()=>go(3)
 function details(i){
+ current=i; if(i<0)return movieDetails(i)
  const [id,name]=films[i]
  box.innerHTML=`<img loading="lazy" src="${thumb(i)}" alt=""><div><h2>${name}</h2>${info(i)}${picker(i)}${i<9?'<p><a href="https://studio.blender.org/projects/'+id+'/" target="_blank" rel="noopener">Blender Studio ↗</a></p>':""}</div>`
  modal.showModal()
@@ -119,7 +121,7 @@ function play(i){
  $('.upload input').onchange=async e=>{try{subs(await e.target.files[0].text());manual=true}catch{status.textContent='Không đọc được tệp. Hãy chọn SRT hoặc VTT mã hóa UTF-8.'}}
 }
 $('#close').onclick=()=>modal.close()
-modal.onclose=()=>{clearInterval(timer);yt?.destroy?.();yt=null;box.replaceChildren();render()}
+modal.onclose=()=>{current=null;clearInterval(timer);yt?.destroy?.();yt=null;box.replaceChildren();render()}
 render()
 function escapeText(s){
  return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
@@ -148,3 +150,46 @@ async function library(){
  }
 }
 library()
+async function loadMovies(){
+ const r=await fetch('/api/movies')
+ if(!r.ok)throw Error()
+ for(const {id,data:d} of await r.json()){
+  if(!Number.isSafeInteger(id)||id<=0||!/^https:\/\/phimimg\.com\/uploads\/[\w./-]+$/.test(d.image))continue
+  const clean=v=>escapeText(String(v||''))
+  films[-id]=[d.image,clean(d.name),clean(d.year),clean(d.progress||'HD'),clean(d.kind),'',clean(d.description),'',0,clean([d.country,d.genre,d.original].filter(Boolean).join(' · '))]
+  movies.push(-id)
+ }
+ if(!modal.open)render()
+}
+function episodeButtons(i,active){
+ return '<div class="episodes">'+sources.get(i).items.map((e,n)=>'<button class="'+(n===active?'selected':'')+'" onclick="stream('+i+','+n+')">'+escapeText(String(e.name))+'</button>').join('')+'</div>'
+}
+async function movieDetails(i){
+ const [img,name,year,progress,type,,desc,,,tags]=films[i]
+ box.innerHTML=`<img src="${img}" alt=""><div><h2>${name}</h2><div class="meta">${year} · ${type} · ${progress}<b>Vietsub</b></div><p>${tags}</p><p id="synopsis">${desc}</p><div id="choices">Đang tải danh sách tập…</div></div>`
+ modal.showModal()
+ modal.scrollTop=0
+ try{
+  if(!sources.has(i)){
+   const r=await fetch('/api/movies?id='+(-i))
+   if(!r.ok)throw Error()
+   const data=await r.json()
+   if(!data.items?.length)throw Error()
+   sources.set(i,data)
+  }
+  if(current!==i||!modal.open||!$('#choices'))return
+  if(!desc)$('#synopsis').textContent=sources.get(i).description
+  $('#choices').innerHTML=`<div class="actions"><button onclick="stream(${i})">${times[i]?'Mở lại tập đã xem':'Xem ngay'}</button><button onclick="saveFilm(${i})">${saved.includes(i)?'✓ Đã lưu':'+ Danh sách của tôi'}</button></div>`+(sources.get(i).items.length>1?'<h3>Chọn tập</h3>'+episodeButtons(i):'')
+ }catch{if(current===i&&$('#choices'))$('#choices').innerHTML='Nguồn Vietsub tạm thời chưa có tập phát được. <button onclick="details('+i+')">Thử lại</button>'}
+}
+function stream(i,n=times[i]?.episode||0){
+ const items=sources.get(i).items
+ if(!items[n])n=0
+ const item=items[n]
+ box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><p>PhimAPI · Vietsub</p>${items.length>1?episodeButtons(i,n):''}<button onclick="details(${i})">Thông tin phim</button></div>`
+ $('article iframe').src=item.url
+ modal.scrollTop=0
+ times[i]={episode:n,date:Date.now()}
+ localStorage.times=JSON.stringify(times)
+}
+loadMovies().catch(()=>console.warn('Movie catalog unavailable'))

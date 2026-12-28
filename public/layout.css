@@ -132,3 +132,19 @@ h1,h1.long{font-family:inherit;font-weight:800}
 .player-actions{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0 18px}
 #logout{min-height:44px;padding:0 6px;text-decoration:underline;text-underline-offset:4px}
 .group{margin-bottom:34px}.page .group h2{margin-bottom:14px}
+
+dialog .related{margin:24px 0 0;padding:0;min-width:0}
+dialog .related .rail{grid-auto-columns:clamp(122px,19%,165px);padding-inline:0;margin-inline:0}
+dialog .related .rowhead{padding-inline:0}
+.resume-shelf .card .caption{color:#baddff;font-weight:600}
+@media(max-width:600px){
+ .resume-shelf .rail{grid-auto-columns:92%}
+ .resume-shelf .card strong{font-size:14px}
+ .resume-shelf .card .caption{font-size:13px}
+ .resume-shelf .genreline{display:none}
+ .resume-shelf .card .art{grid-row:1/3}
+ dialog .episodes button,dialog .switcher button,dialog .player-actions button,dialog .episode-tools :is(select,input,button){min-height:44px}
+ dialog article>div{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+ dialog .related .rail{grid-auto-columns:43%}
+ dialog .related .arrows{display:none}
+}

@@ -6,8 +6,8 @@ const fixture=part=>({id:1000100+part,part,family:'tv:demo',label:'Bộ kiểm t
  data:{name:'Cùng tên (Phần '+part+')',kind:'Phim bộ',year:2020+part,progress:'12 tập'}})
 const browser=await chromium.launch({channel:'chrome'})
 try{
- await Promise.all([1440,390].map(async width=>{
-  const p=await browser.newPage({viewport:{width,height:860}})
+ await Promise.all([1440,390,320].map(async width=>{
+  const p=await browser.newPage({reducedMotion:"reduce",viewport:{width,height:860}})
   p.setDefaultTimeout(5000)
   const errors=[]
   p.on('pageerror',err=>errors.push(err.message))
@@ -15,11 +15,14 @@ try{
    const url=new URL(route.request().url())
    if(url.origin!=='https://fixture.test')return route.abort()
    const path=url.pathname
-   if(path==='/api/catalog')return route.fulfill({json:[]})
+   if(path==='/api/catalog'){
+    if(p.url().includes('orion'))await new Promise(resolve=>setTimeout(resolve,750))
+    return route.fulfill({json:[{id:123,code:'abcdefghijk',title:'Orion · Tập 1',channel:'Demo',genre:'Anime',lang:'Engsub',published:'2024-01-01'}]})
+   }
    if(path==='/api/library'){
     const params=url.searchParams
     if(params.has('facets'))return route.fulfill({json:{genres:['Hành động'],countries:['Mỹ'],years:['2021']}})
-    if(params.get('ids')==='1000103')return route.fulfill({json:{rows:[{...fixture(3),family:null}]}})
+    if(params.has('ids'))return route.fulfill({json:{rows:params.get('ids').split(',').map(id=>id==='1000103'?{...fixture(3),family:null}:fixture(Number(id)-1000100))}})
     if(params.has('familyOf')||params.has('ids'))return route.fulfill({json:{rows:[fixture(1),fixture(2)]}})
     if(params.get('q')==='empty')return route.fulfill({json:{rows:[]}})
     return route.fulfill({json:{rows:params.has('spotlight')?[]:[fixture(1)]}})
@@ -61,6 +64,8 @@ try{
   await p.click('#logo')
   await p.waitForSelector('section h2:text("Tiếp tục xem")')
   await p.locator('section button.card').first().click()
+  await p.waitForSelector('article strong:text("Tập 3")')
+  await p.click('article button:text("Thông tin phim")')
   await p.waitForSelector('.switcher')
   assert.equal(await p.locator('.switcher [aria-pressed=true]').innerText(),'Mùa 2')
   assert.equal(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth),true)
@@ -94,6 +99,20 @@ try{
   await p.goBack()
   await p.waitForSelector('dialog:not([open])',{state:'attached'})
   assert.equal(await p.evaluate(()=>location.hash),'#/tim?q=cung+ten')
+  await p.goto('https://fixture.test/?invalid#/tim?phim=m1000103&tap=999')
+  await p.waitForSelector('#choices [role=alert]')
+  assert.equal(await p.locator('article iframe').count(),0)
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.times)[-1000103].episode),70)
+  await p.waitForSelector('.related .card')
+  assert.ok(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth))
+  await p.goto('https://fixture.test/?slow#/tim?loai=Anime&q=orion')
+  await p.waitForSelector('#pager:text("Đang tải")')
+  await p.waitForSelector('#extra .card:has-text("Orion")')
+  assert.equal(await p.inputValue('input[type=search]'),'orion')
+  await p.goto('https://fixture.test/')
+  await p.locator('.resume-shelf .card').first().click()
+  await p.waitForSelector('article strong:text("Tập 71")')
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(errors,[])
   console.log(width,'PASS')
   await p.close()

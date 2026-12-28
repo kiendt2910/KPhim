@@ -1,0 +1,104 @@
+const films=[
+['sintel','Sintel',2010,15,'Phiêu lưu','eRsGyueVLvQ','Để tìm lại chú rồng nhỏ Scales, Sintel băng qua những miền đất hoang vu. Dấu vết cuối cùng đưa cô đến một hang động giữa núi tuyết.'],
+['spring','Spring',2019,8,'Kỳ ảo','WhWc3b3KhnY','Một cô bé chăn cừu cùng chú chó của mình đánh thức những linh hồn cổ xưa để mùa xuân trở lại.'],
+['charge','Charge',2022,4,'Viễn tưởng','UXqq0ZvbOnk','Trong thành phố cạn kiệt năng lượng, một người cha đột nhập vào nhà máy pin được canh giữ nghiêm ngặt.'],
+['agent-327','Agent 327',2017,4,'Hành động','mN0zPOpADL4','Một nhiệm vụ bí mật dẫn đặc vụ 327 tới tiệm cắt tóc đầy bất ngờ ở Amsterdam.'],
+['big-buck-bunny','Big Buck Bunny',2008,10,'Hài hước','aqz-KE-bpKQ','Chú thỏ hiền lành quyết dạy cho ba kẻ chuyên bắt nạt trong khu rừng một bài học.'],
+['sprite-fright','Sprite Fright',2021,11,'Kinh dị','_cMxraX_5RE','Một chuyến cắm trại trở nên kinh hoàng khi nhóm bạn trẻ chạm trán những sinh vật bé nhỏ trong rừng.'],
+['tears-of-steel','Tears of Steel',2012,12,'Viễn tưởng','R6MlUcmOul8','Tại Amsterdam trong tương lai, một nhóm người tái hiện quá khứ để ngăn đội quân robot.'],
+['caminandes-3','Caminandes 3',2016,3,'Hài hước','SkVqJ1SGeL0','Giữa mùa đông Patagonia, Koro và một chú chim cánh cụt cùng tranh giành quả mọng cuối cùng.'],
+['cosmos-laundromat','Cosmos Laundromat',2015,12,'Kỳ ảo','Y-rmzh0PI3c','Trên hòn đảo vắng, chú cừu Franck nhận được lời đề nghị kỳ lạ từ một người khách bí ẩn.']
+]
+const $=s=>document.querySelector(s), main=$('main'),modal=$('dialog'),box=$('article')
+let saved=JSON.parse(localStorage.saved||'[]'),times=JSON.parse(localStorage.times||'{}'),page=0,hero=0,query='',current=0,yt,timer
+const all=films.map((_,i)=>i),historyIds=()=>all.filter(i=>times[i]?.t>2).sort((a,b)=>times[b].date-times[a].date)
+function info(i){
+ const [id,name,y,m,g,,desc]=films[i]
+ return `<div class="meta">${y} · ${m} phút · ${g} <b>${i?'YouTube':'Vietsub'}</b></div><p>${desc}</p><div class="actions"><button onclick="play(${i})"><svg width="18" height="20" viewBox="0 0 18 20"><path fill="currentColor" d="M1 1L17 10 1 19Z"/></svg>${times[i]?.t?'Xem tiếp':'Xem ngay'}</button><button onclick="saveFilm(${i})"><span style="font-size:24px">${saved.includes(i)?'✓':'＋'}</span>Danh sách của tôi</button></div>`
+}
+function saveFilm(i){
+ saved=saved.includes(i)?saved.filter(n=>n!==i):[i,...saved]
+ localStorage.saved=JSON.stringify(saved)
+ if(modal.open)details(i)
+ render()
+}
+function cards(ids,grid=false){
+ return `<div class="${grid?'grid':'rail'}">${ids.map(i=>{
+ const [id,name,,m]=films[i],t=times[i]
+ return `<button class="card" onclick="details(${i})"><span class="art"><img src="/${id}.webp" alt="">${i?'':'<em>Vietsub</em>'}<b>${m} phút</b>${t?'<i style="width:'+t.t/t.d*100+'%"></i>':''}</span><strong>${name}</strong></button>`
+ }).join('')}</div>`
+}
+function row(title,ids){
+ return ids.length?`<section><div class="rowhead"><h2>${title}</h2><div class="arrows"><button aria-label="Trước" onclick="slide(this,-1)">‹</button><button aria-label="Sau" onclick="slide(this,1)">›</button></div></div>${cards(ids)}</section>`:''
+}
+function slide(b,n){
+ const r=b.closest('section').lastElementChild
+ r.scrollBy({left:n*r.clientWidth*.85,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+function render(){
+ document.querySelectorAll('nav button').forEach((b,i)=>{b.classList.toggle('active',i===page);b.onclick=()=>go(i)})
+ if(page){
+ main.innerHTML=`<div class="page"><h2>${['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim'][page]}</h2>${page===4?'<input type="search" aria-label="Tên phim hoặc thể loại" placeholder="Tên phim hoặc thể loại…">':''}<div id="results"></div></div>`
+ const fill=()=>{
+ const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d')
+ const ids=page===2?saved:page===3?historyIds():all.filter(i=>norm(films[i][1]+' '+films[i][4]+(i?'':' vietsub')).includes(norm(query)))
+ $('#results').innerHTML=ids.length?cards(ids,true):'<p>'+({2:'Bạn chưa lưu phim nào.',3:'Bạn chưa xem phim nào.'}[page]||'Không tìm thấy phim phù hợp.')+'</p>'
+ }
+ if(page===4){const input=$('input');input.value=query;input.oninput=()=>{query=input.value;fill()};if(!modal.open)input.focus()}
+ fill();return
+ }
+ const [id,name]=films[hero]
+ main.innerHTML=`<div class="hero" style="--art:url('/${id}.webp')"><div class="copy"><small>PHIM NỔI BẬT</small><h1 class="${name.length>7?'long':''}">${name}</h1>${info(hero)}</div><div class="dots">${[0,1,2,3].map(i=>`<button class="${hero===i?'on':''}" aria-label="${films[i][1]}" onclick="hero=${i};render()"></button>`).join('')}</div></div>`+row('Tiếp tục xem',historyIds())+row('Đề xuất cho bạn',all.filter(i=>i!==hero).concat(hero))+row('Phiêu lưu & kỳ ảo',[0,8,1,6,2,5])+row('Một chút hài hước',[4,7,3])
+}
+function go(n){page=n;query='';render();scrollTo(0,0)}
+$('#logo').onclick=()=>go(0);$('#search').onclick=()=>go(4);$('#profile').onclick=()=>go(3)
+function details(i){
+ const [id,name]=films[i]
+ box.innerHTML=`<img src="/${id}.webp" alt=""><div><h2>${name}</h2>${info(i)}<p><a href="https://studio.blender.org/projects/${id}/" target="_blank" rel="noopener">Blender Studio ↗</a></p></div>`
+ modal.showModal()
+}
+function remember(i,t,d){
+ if(!Number.isFinite(d)||!d||!t)return
+ if(t>d-5)delete times[i]
+ else if(t>2)times[i]={t,d,date:Date.now()}
+ localStorage.times=JSON.stringify(times)
+}
+function initYT(){
+ if(!modal.open||!$('#player')||!window.YT?.Player||yt)return
+ const i=current
+ yt=new YT.Player('player',{events:{onReady(){timer=setInterval(()=>remember(i,yt.getCurrentTime(),yt.getDuration()),2000)}}})
+}
+window.onYouTubeIframeAPIReady=initYT
+function play(i){
+ current=i
+ const [id,name,,,,code]=films[i],start=Math.floor(times[i]?.t||0)
+ box.innerHTML=(i?`<iframe title="${name}" id="player" allow="autoplay; fullscreen" allowfullscreen src="https://www.youtube.com/embed/${code}?enablejsapi=1&autoplay=1&cc_lang_pref=vi&cc_load_policy=1&start=${start}&origin=${encodeURIComponent(location.origin)}"></iframe>`:`<video controls playsinline autoplay src="https://archive.org/download/Sintel/sintel-2048-stereo.mp4#t=${start}"></video>`)+`<div><strong>${name}</strong><p id="status">${i?'Phụ đề tùy theo video trên YouTube.':'Đang tải phụ đề…'}</p>${i?'':'<label class="upload">Chọn phụ đề SRT / VTT<input type="file" accept=".srt,.vtt"></label>'}<p><a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${code}">Xem trên YouTube ↗</a></p></div>`
+ modal.showModal()
+ if(i){
+ if(!$('#ytapi')){const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.append(s)}
+ initYT();return
+ }
+ const v=$('video'),status=$('#status')
+ v.ontimeupdate=()=>remember(i,v.currentTime,v.duration)
+ v.onerror=()=>status.textContent='Không tải được phim. Hãy thử liên kết YouTube bên dưới.'
+ const track=v.addTextTrack('subtitles','Tiếng Việt','vi')
+ function subs(raw){
+ const seconds=s=>s.replace(',','.').split(':').reduce((a,b)=>60*a+Number(b),0)
+ const cues=[]
+ for(const part of raw.trim().split(/\r?\n\s*\r?\n/)){
+ const m=part.match(/([\d:]+[.,]\d+)\s*-->\s*([\d:]+[.,]\d+).*\r?\n([\s\S]+)/)
+ if(m&&seconds(m[2])>seconds(m[1]))cues.push(new VTTCue(seconds(m[1]),seconds(m[2]),m[3]))
+ }
+ if(!cues.length)throw Error()
+ track.mode='showing'
+ for(const c of Array.from(track.cues))track.removeCue(c)
+ cues.forEach(c=>track.addCue(c))
+ if(!v.error)status.textContent='Đã nạp '+cues.length+' đoạn phụ đề. Bật hoặc tắt trong trình phát.'
+ }
+ let manual=false
+ fetch('/vi.srt').then(r=>r.text()).then(s=>{if(!manual)subs(s)}).catch(()=>status.textContent='Không tải được phụ đề.')
+ $('.upload input').onchange=async e=>{try{subs(await e.target.files[0].text());manual=true}catch{status.textContent='Không đọc được tệp. Hãy chọn SRT hoặc VTT mã hóa UTF-8.'}}
+}
+$('#close').onclick=()=>modal.close()
+modal.onclose=()=>{clearInterval(timer);yt?.destroy?.();yt=null;box.replaceChildren();render()}
+render()

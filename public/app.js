@@ -110,7 +110,8 @@ function saveFilm(i){
 }
 function partLabel(i){
  const m=labels.get(i)
- return m?.family?(m.family.startsWith('tv:')?'Mùa ':'Phần ')+m.part:''
+ if(m?.unresolved)return m.family?'Chưa rõ mùa':'Chưa rõ mã phim'
+ return m?.family&&m.part?(m.family.startsWith('tv:')?'Mùa ':'Phần ')+m.part:''
 }
 function displayGenres(i){
  if(i<0)return labels.get(i)?.genres||[]
@@ -126,7 +127,7 @@ function cards(ids,grid=false,variant=''){
  const [id,name,,m]=films[i],t=times[i]
  const meta=labels.get(i)
  const individual=page===2||page===3||!!t
- const badge=meta?.family?(individual?partLabel(i):meta.family.startsWith('tv:')?'Nhiều mùa':'Nhiều phần'):''
+ const badge=meta?.unresolved||individual?partLabel(i):meta?.family?.startsWith('tv:')?partLabel(i):meta?.family?'Nhiều phần':''
  const genres=displayGenres(i).slice(0,2).join(' · ')||(i>=9?films[i][9]:'Chưa có thể loại')
  const resume=variant==='resume-shelf'
  const position=i<0?(t?.name?escapeText(t.name):'Mở lại tập'):[i>=9?'Tập '+ep(i):'',Math.floor((t?.t||0)/60)+' phút'].filter(Boolean).join(' · ')
@@ -352,14 +353,14 @@ const libraryReady=library()
 function signIn(){location.replace('/login.html'+location.hash)}
 function registerMovies(rows){
  const ids=[]
- for(const {id,data:d,playable,genres,family,label,part} of rows){
+ for(const {id,data:d,playable,genres,family,label,part,unresolved} of rows){
   if(!Number.isSafeInteger(id)||id<=0)continue
   const img=/^https:\/\/(?:(?:team\.)?vsmov\.com|node-img-akm-cache\.onflixcdn\.com|phimimg\.com|(?:img|phim)\.nguonc\.com)\/[\w./%-]+$/i.test(d.image)?d.image:'/fallback.svg'
   const clean=v=>escapeText(String(v||''))
   const poster=typeof d.poster==='string'&&/^https:\/\/(?:(?:team\.)?vsmov\.com|node-img-akm-cache\.onflixcdn\.com|phimimg\.com|(?:img|phim)\.nguonc\.com)\/[\w./%-]+$/i.test(d.poster)?d.poster:img
  posters.set(-id,poster)
  const tags=(genres||String(d.genre||'').split(' · ')).filter(Boolean).map(clean)
-  labels.set(-id,{genres:tags,family,label:clean(label),part:Number(part)})
+  labels.set(-id,{genres:tags,family,unresolved,label:clean(label),part:Number(part)})
   if(!films[-id])movies.push(-id)
   if(playable===false)unconfirmed.add(-id)
   films[-id]=[img,clean(d.name),clean(d.year),clean(d.progress||'HD'),clean(d.kind),'',clean(d.description),'',0,clean([d.country,d.original].filter(Boolean).join(' · '))]
@@ -455,8 +456,11 @@ function jumpEpisode(event,i){
 }
 async function showParts(i,version){
  const meta=labels.get(i)
- if(!meta?.family)return
  const host=$('#parts')
+ if(!meta?.family){
+  if(meta?.unresolved)host.textContent='Chưa rõ định danh · Nguồn riêng'
+  return
+ }
  host.textContent='Đang tải các phần…'
  try{
   if(!families.has(meta.family)){
@@ -466,7 +470,21 @@ async function showParts(i,version){
   }
   if(version!==detailVersion||current!==i||!host.isConnected)return
   const ids=families.get(meta.family)
-  host.innerHTML='<div class="group-title">'+meta.label+'</div><div class="switcher" role="group" aria-label="Chuyển phần">'+ids.map(n=>'<button type="button" aria-pressed="'+(n===i)+'" title="'+films[n][1]+'" onclick="details('+n+')">'+partLabel(n)+'</button>').join('')+'</div>'
+  const tv=meta.family.startsWith('tv:')
+  const known=ids.filter(n=>labels.get(n).part>0).sort((a,b)=>labels.get(a).part-labels.get(b).part)
+  const unknown=ids.filter(n=>!labels.get(n).part)
+  const section=(list,heading,unclear=false)=>{
+   if(!list.length)return ''
+   const buttons=list.map(n=>{
+    const m=labels.get(n)
+    const provider={vs:'VSMOV',vod:'VodPhim'}[m.unresolved]||'Bản khác'
+    const name=unclear?[provider,films[n][2],films[n][3]].filter(Boolean).join(' · '):partLabel(n)
+    return '<button type="button" aria-pressed="'+(n===i)+'" title="'+films[n][1]+'" onclick="details('+n+')">'+name+'</button>'
+   }).join('')
+   return '<div class="group-title">'+heading+'</div><div class="switcher" role="group" aria-label="'+heading+'">'+buttons+'</div>'
+  }
+  if(ids.length===1&&!meta.unresolved){host.textContent=partLabel(i);return}
+  host.innerHTML=section(known,tv?'Đã xác định mùa':'Các phần')+section(unknown,'Chưa rõ mùa',true)
   const active=host.querySelector('[aria-pressed=true]')
   if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.offsetWidth/2)
  }catch{

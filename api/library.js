@@ -25,8 +25,17 @@ export default async function handler(req,res){
    res.setHeader('Cache-Control','public, s-maxage=3600')
    return res.json(values)
   }
+  // Group by the show ID only. An unresolved source retains its own movie ID and episodes.
+  const family=sql`case when m.identity_key like 't:tv:%' then 'tv:'||split_part(m.identity_key,':',3)
+   when m.identity_key like 'source:%' and m.data->>'kind'='Phim bộ' and m.data->>'tmdb' ~ '^[1-9][0-9]*$'
+    then 'tv:'||(m.data->>'tmdb') else c.family end`
+  const seriesFields=sql`${family} as family,c.label,
+   coalesce(c.part,case when m.identity_key like 't:tv:%' and split_part(m.identity_key,':',4) ~ '^[1-9][0-9]{0,2}$'
+    and exists(select 1 from movie_sources s where s.movie_id=m.id and s.provider in ('vod','vs'))
+    then split_part(m.identity_key,':',4)::int end) as part,
+   case when m.identity_key like 'source:%' then split_part(m.identity_key,':',2) end as unresolved`
   if(req.query.spotlight==='1'){
-   const fields=sql`m.id,m.playable,m.modified,c.genres,c.family,c.label,c.part,
+   const fields=sql`m.id,m.playable,m.modified,c.genres,${seriesFields},
     jsonb_build_object('name',m.data->>'name','kind',m.data->>'kind','year',m.data->>'year',
      'image',m.data->>'image','poster',m.data->>'poster','progress',m.data->>'progress','country',m.data->>'country',
      'genre',m.data->>'genre','original',m.data->>'original','description',m.data->>'description','duration',m.data->>'duration') as data`
@@ -58,9 +67,9 @@ export default async function handler(req,res){
    and (${year}='' or m.data->>'year'=${year})`
   // Every word may match a different field; the compact form lets "spiderman" find "spider man".
   const find=(match,score)=>{
-   const where=parts?sql`c.family=(select family from catalog_meta where movie_id=${parts})`:
+   const where=parts?sql`${family}=(select ${family} from movies m left join catalog_meta c on c.movie_id=m.id where m.id=${parts})`:
    selected.length?sql`m.id=any(${selected}::int[])`:sql`${filters} and ${match}`
-  const rank=single?sql`1`:sql`row_number() over(partition by coalesce(c.family,m.id::text) order by c.part,m.id)`
+  const rank=single?sql`1`:sql`row_number() over(partition by coalesce(${family},m.id::text) order by (m.identity_key like 'source:%'),c.part,m.playable desc,m.id)`
   const order=parts?sql`p.part,p.id`:sql`p.playable desc,p.score desc,p.modified desc,p.id`
   return sql`with ranked as (
     select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part,${rank} as rn
@@ -70,7 +79,7 @@ export default async function handler(req,res){
     select * from ranked p where p.rn=1 order by ${order}
     limit ${parts?500:selected.length||41} offset ${single?0:index*40}
    )
-   select m.id,m.playable,c.genres,c.family,c.label,c.part,jsonb_build_object('name',data->>'name','kind',data->>'kind',
+   select m.id,m.playable,c.genres,${seriesFields},jsonb_build_object('name',data->>'name','kind',data->>'kind',
     'year',data->>'year','image',data->>'image','poster',data->>'poster','progress',data->>'progress',
     'country',data->>'country','genre',data->>'genre','original',data->>'original') as data
    from picks p join movies m on m.id=p.id

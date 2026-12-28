@@ -23,7 +23,7 @@ try{
     const params=url.searchParams
     if(params.has('facets'))return route.fulfill({json:{genres:['Hành động'],countries:['Mỹ'],years:['2021']}})
     if(params.has('ids'))return route.fulfill({json:{rows:params.get('ids').split(',').map(id=>id==='1000103'?{...fixture(3),family:null}:fixture(Number(id)-1000100))}})
-    if(params.has('familyOf')||params.has('ids'))return route.fulfill({json:{rows:[fixture(1),fixture(2)]}})
+    if(params.has('familyOf')||params.has('ids'))return route.fulfill({json:{rows:[fixture(1),fixture(2),{...fixture(4),part:null,unresolved:"vs"}]}})
     if(params.get('q')==='empty')return route.fulfill({json:{rows:[]}})
     return route.fulfill({json:{rows:params.has('spotlight')?[]:[fixture(1)]}})
    }
@@ -42,7 +42,12 @@ try{
   assert.equal(await p.locator('#matches .genreline').first().innerText(),'Hành động · Tâm lý')
   await p.locator('#matches button').first().click()
   await p.waitForSelector('.switcher button')
-  assert.deepEqual(await p.locator('.switcher button').allTextContents(),['Mùa 1','Mùa 2'])
+  assert.deepEqual(await p.locator('.switcher[aria-label="Đã xác định mùa"] button').allTextContents(),['Mùa 1','Mùa 2'])
+  await p.click('.switcher[aria-label="Chưa rõ mùa"] button:text("VSMOV")')
+  await p.waitForSelector('.switcher[aria-label="Chưa rõ mùa"] [aria-pressed=true]')
+  assert.match(await p.evaluate(()=>location.hash),/phim=m1000104/)
+  await p.click('.switcher button:text("Mùa 1")')
+  await p.waitForSelector('.switcher[aria-label="Đã xác định mùa"] [aria-pressed=true]')
   await p.click('#favorite')
   await p.locator('.episodes button').nth(1).click()
   await p.click('.providers button:text("VSMOV")')

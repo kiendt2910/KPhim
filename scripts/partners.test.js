@@ -6,11 +6,11 @@ import {combine,resolve} from '../lib/playback.js'
 const sample=()=>({movie:{slug:'demo',name:'Demo',tmdb:{type:'tv',id:123,season:2}},
  episodes:[{server_name:'Vietsub #1',server_data:[{name:'01',link_embed:'https://playembed.vip/player/test/sub'}]}]})
 const parse=d=>parsePartner('vod','demo',d)
-test('Vietsub only, separate seasons, no trailer, fake host or unknown season',()=>{
+test('Vietsub only, separate seasons, no trailer, or fake host',()=>{
  const d=sample()
  assert.equal(parse(d).record.key,'t:tv:123:2')
  for(const mutate of [
-  x=>x.movie.tmdb.season=null,x=>x.movie.status='trailer',x=>x.movie.category=[{name:'18+'}],
+  x=>x.movie.status='trailer',x=>x.movie.category=[{name:'18+'}],
   x=>x.episodes[0].server_name='Thuyết minh',x=>x.episodes[0].server_data[0].name='Teaser',
   x=>x.episodes[0].server_data[0].link_embed='https://playembed.vip.invalid/player/test/sub'
  ]){
@@ -38,4 +38,18 @@ test('provider failure isolated and mismatched season rejected at playback',asyn
 })
 test('storage guard blocks write',async()=>{
  await assert.rejects(savePartners(async()=>[{bytes:390000000}],{records:[{}]}),/Storage safety/)
+})
+
+test('unknown or conflicting season never maps to an arbitrary season',()=>{
+ const d=sample()
+ d.movie.tmdb.season=null
+ assert.equal(parse(d).record.key,'source:vod:demo')
+ d.movie.name='[Mùa 2] Demo'
+ assert.equal(parse(d).record.key,'t:tv:123:2')
+ d.movie.tmdb.season=1
+ assert.equal(parse(d).record.key,'source:vod:demo')
+ delete d.movie.tmdb
+ assert.equal(parse(d).record.key,'source:vod:demo')
+ d.episodes[0].server_data[0].link_embed='https://s4.streamvsmov.com/video/abc'
+ assert.equal(parsePartner('vs','demo',d).record.key,'source:vs:demo')
 })

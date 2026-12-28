@@ -24,11 +24,30 @@ export default async function handler(req,res){
    return res.json(values)
   }
   if(req.query.spotlight==='1'){
-   const rows=await sql`select m.id,m.data,m.playable,s.slug,c.genres,c.family,c.label,c.part from movies m join movie_sources s on s.movie_id=m.id
+   const fields=sql`m.id,m.playable,m.modified,c.genres,c.family,c.label,c.part,
+    jsonb_build_object('name',m.data->>'name','kind',m.data->>'kind','year',m.data->>'year',
+     'image',m.data->>'image','poster',m.data->>'poster','progress',m.data->>'progress','country',m.data->>'country',
+     'genre',m.data->>'genre','original',m.data->>'original','description',m.data->>'description','duration',m.data->>'duration') as data`
+   const recent=await sql`select ${fields} from movies m
     left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
-    where s.provider='nc' and s.slug in ('hanh-tinh-cat-phan-hai','robot-hoang-da','nguoi-ve-tu-coi-chet','toi-pham-nhan-ban-2049','bien-tinh-lang','ke-danh-cap-giac-mo','ho-den-tu-than','furiosa-cau-chuyen-tu-max-dien') and m.playable`
-   res.setHeader('Cache-Control','public, s-maxage=1800')
-   return res.json({rows})
+    where m.playable and m.data->>'adult' is null
+    order by m.modified desc,m.id limit 32`
+   let weekly=[],trackingEnabled=false
+   try{
+    weekly=await sql`with popular as (
+     select movie_id,sum(starts) as weekly_views from movie_view_daily
+     where day between (now() at time zone 'Asia/Ho_Chi_Minh')::date-6 and (now() at time zone 'Asia/Ho_Chi_Minh')::date
+     group by movie_id having sum(starts)>0)
+     select ${fields},p.weekly_views from popular p join movies m on m.id=p.movie_id
+     left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
+     where m.playable and m.data->>'adult' is null
+     order by p.weekly_views desc,m.modified desc,m.id limit 10`
+    trackingEnabled=true
+   }catch(e){if(e.code!=='42P01')console.warn('Weekly popularity unavailable',e.code)}
+   const selected=new Map(recent.map(r=>[r.id,{...r,recent:true}]))
+   for(const r of weekly){const old=selected.get(r.id);selected.set(r.id,{...r,recent:!!old})}
+   res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=1800')
+   return res.json({rows:[...selected.values()],trackingEnabled})
   }
   const single=parts||selected.length
   const where=parts?sql`c.family=(select family from catalog_meta where movie_id=${parts})`:
@@ -49,7 +68,7 @@ export default async function handler(req,res){
     limit ${parts?500:selected.length||41} offset ${single?0:index*40}
    )
    select m.id,m.playable,c.genres,c.family,c.label,c.part,jsonb_build_object('name',data->>'name','kind',data->>'kind',
-    'year',data->>'year','image',data->>'image','progress',data->>'progress',
+    'year',data->>'year','image',data->>'image','poster',data->>'poster','progress',data->>'progress',
     'country',data->>'country','genre',data->>'genre','original',data->>'original') as data
    from picks p join movies m on m.id=p.id
    left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key order by ${order}`

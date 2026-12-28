@@ -11,7 +11,9 @@ const films=[
 ]
 const CLASSIC=900000001
 const isClassic=i=>i>=CLASSIC
-const classics=classicFilms.map(([item,,sub,name,original,year,minutes,genre,synopsis],n)=>{
+// Hidden: Internet Archive streams too slowly from Vietnam. Set to true to bring the films in classics.js back.
+const SHOW_CLASSICS=false
+const classics=(SHOW_CLASSICS?classicFilms:[]).map(([item,,sub,name,original,year,minutes,genre,synopsis],n)=>{
  const i=CLASSIC+n
  films[i]=[item,name,year,minutes,'Phim lẻ','',synopsis,'',0,original,'',sub==='silent'?'Phim câm':sub?'Engsub':'Không phụ đề',genre]
  return i

@@ -28,7 +28,7 @@ try{
     return route.fulfill({json:{rows:params.has('spotlight')?[]:[fixture(1)]}})
    }
    if(path==='/api/movies'&&url.searchParams.get('id')==='1000103')return route.fulfill({json:{items:Array.from({length:130},(_,n)=>({name:'Tập '+(n+1),url:'about:blank'})),provider:'Fixture'}})
-   if(path==='/api/movies')return route.fulfill({json:{items:[1,2,3].map(n=>({name:'Tập '+n,url:'about:blank'})),provider:'Fixture'}})
+   if(path==='/api/movies')return route.fulfill({json:{items:[1,2,3].map(n=>({name:'Tập '+n,url:'about:blank',options:[{provider:'VodPhim',url:'about:blank'},{provider:'VSMOV',url:'about:blank#vs'}]})),provider:'Fixture'}})
    if(path.endsWith('.webp'))return route.fulfill({path:'public/fallback.svg'})
    if(['/','/app.js','/style.css','/layout.css','/spotlight.js','/classics.js','/fallback.svg'].includes(path))return route.fulfill({path:'public'+(path==='/'?'/index.html':path)})
    return route.abort()
@@ -45,6 +45,9 @@ try{
   assert.deepEqual(await p.locator('.switcher button').allTextContents(),['Mùa 1','Mùa 2'])
   await p.click('#favorite')
   await p.locator('.episodes button').nth(1).click()
+  await p.click('.providers button:text("VSMOV")')
+  assert.equal(await p.locator('article iframe').getAttribute('src'),'about:blank#vs')
+  assert.match(await p.evaluate(()=>location.hash),/tap=2$/)
   await p.click('article button:text("Thông tin phim")')
   await p.click('.switcher button:text("Mùa 2")')
   assert.equal(await p.locator('#favorite').getAttribute('aria-pressed'),'false')

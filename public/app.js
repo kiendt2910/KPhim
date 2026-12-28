@@ -354,9 +354,9 @@ function registerMovies(rows){
  const ids=[]
  for(const {id,data:d,playable,genres,family,label,part} of rows){
   if(!Number.isSafeInteger(id)||id<=0)continue
-  const img=/^https:\/\/(?:phimimg\.com|(?:img|phim)\.nguonc\.com)\/[\w./%-]+$/i.test(d.image)?d.image:'/fallback.svg'
+  const img=/^https:\/\/(?:(?:team\.)?vsmov\.com|node-img-akm-cache\.onflixcdn\.com|phimimg\.com|(?:img|phim)\.nguonc\.com)\/[\w./%-]+$/i.test(d.image)?d.image:'/fallback.svg'
   const clean=v=>escapeText(String(v||''))
-  const poster=typeof d.poster==='string'&&/^https:\/\/(?:phimimg\.com|(?:img|phim)\.nguonc\.com)\/[\w./%-]+$/i.test(d.poster)?d.poster:img
+  const poster=typeof d.poster==='string'&&/^https:\/\/(?:(?:team\.)?vsmov\.com|node-img-akm-cache\.onflixcdn\.com|phimimg\.com|(?:img|phim)\.nguonc\.com)\/[\w./%-]+$/i.test(d.poster)?d.poster:img
  posters.set(-id,poster)
  const tags=(genres||String(d.genre||'').split(' · ')).filter(Boolean).map(clean)
   labels.set(-id,{genres:tags,family,label:clean(label),part:Number(part)})
@@ -552,7 +552,7 @@ function recordPlayerOpen(i){
  }catch{}
 }
 
-function stream(i,requested){
+function stream(i,requested,choice){
  let n=requested??times[i]?.episode??0
  const items=sources.get(i).items
  const last=times[i]
@@ -564,13 +564,17 @@ function stream(i,requested){
   return
  }
  const item=items[n]
+ const options=item.options||[{provider:sources.get(i).provider,url:item.url}]
+ const selected=options[choice]||options.find(o=>o.provider===last?.provider)||options[0]
+ const switcher=options.length>1?'<div class="player-actions providers" role="group" aria-label="Nguồn Vietsub">'+
+  options.map((o,k)=>'<button aria-pressed="'+(o===selected)+'" onclick="stream('+i+','+n+','+k+')">'+escapeText(o.provider)+'</button>').join('')+'</div>':''
  markOpen(i,n)
  const step=(to,label)=>items[to]?`<button onclick="stream(${i},${to})">${label}</button>`:''
- box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><p>${escapeText(sources.get(i).provider)} · Vietsub</p><div class="player-actions">${step(n-1,'‹ Tập trước')}${step(n+1,'Tập sau ›')}<button onclick="details(${i})">Thông tin phim</button></div>${items.length>1?episodeButtons(i,n):''}</div>`
- $('article iframe').src=item.url
+ box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><p>${escapeText(selected.provider)} · Vietsub</p>${switcher}<div class="player-actions">${step(n-1,'‹ Tập trước')}${step(n+1,'Tập sau ›')}<button onclick="details(${i})">Thông tin phim</button></div>${items.length>1?episodeButtons(i,n):''}</div>`
+ $('article iframe').src=selected.url
  recordPlayerOpen(i)
  modal.scrollTop=0
- times[i]={episode:n,name:String(item.name),date:Date.now()}
+ times[i]={episode:n,provider:selected.provider,name:String(item.name),date:Date.now()}
  localStorage.times=JSON.stringify(times)
 }
 loadMovies().catch(()=>console.warn('Movie catalog unavailable'))

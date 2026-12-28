@@ -148,3 +148,6 @@ dialog .related .rowhead{padding-inline:0}
  dialog .related .rail{grid-auto-columns:43%}
  dialog .related .arrows{display:none}
 }
+
+.providers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.providers button[aria-pressed=true]{background:#f4f7fc;color:#101219}

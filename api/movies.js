@@ -12,7 +12,7 @@ export default async function handler(req,res){
   if(!/^\d{1,9}$/.test(id))return res.status(400).end()
   const [row]=Number(id)<1000000?
    await sql`select data,jsonb_build_array(jsonb_build_object('provider','kk','slug',slug)) as sources from kphim_titles where id=${Number(id)}`:
-   await sql`select m.data,jsonb_agg(jsonb_build_object('provider',s.provider,'slug',s.slug)) as sources
+   await sql`select m.data,m.identity_key,jsonb_agg(jsonb_build_object('provider',s.provider,'slug',s.slug)) as sources
     from movies m join movie_sources s on s.movie_id=m.id where m.id=${Number(id)} group by m.id`
   if(!row)return res.status(404).end()
   const result=await resolve(row)

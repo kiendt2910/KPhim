@@ -9,7 +9,7 @@
   const picks=[],seen=new Set();
   function take(pool,num,reason){let count=0;for(const r of pool){if(count>=num||picks.length>=5)break;
    const key=r.family||'id:'+r.id;if(seen.has(key))continue;seen.add(key);picks.push({...r,reason});count++}}
-  take(shuffle(latest,random),3,'recent');take(weekly,2,'weekly');take(trending,5-picks.length,'trending');take(shuffle(latest,random),5-picks.length,'recent');
+  take(weekly,2,'weekly');take(trending,5-picks.length,'trending');take(weekly,5-picks.length,'weekly');take(shuffle(latest,random),5-picks.length,'recent');
   return picks
  }
  globalThis.chooseSpotlight=chooseSpotlight;

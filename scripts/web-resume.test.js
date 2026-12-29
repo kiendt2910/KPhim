@@ -74,7 +74,7 @@ try{
   assert.equal(await p.locator('#accountPanel').isVisible(),false)
   for(const title of ['Phim Hàn Quốc','Phim Nhật Bản','Anime Vietsub','Cartoon · Hoạt hình quốc tế'])
    await p.getByRole('heading',{name:title,exact:true}).waitFor()
-  assert.equal(await p.locator('.hero h1').innerText(),'Newer')
+  assert.equal(await p.locator('.hero h1').innerText(),'Popular')
   assert.deepEqual(await p.locator('main section:first-of-type .card strong').allTextContents(),['Popular','Newer'])
   await p.getByRole('link',{name:'Xem tất cả Phim Hàn Quốc'}).click()
   await p.waitForSelector('#matches .card')

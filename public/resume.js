@@ -36,7 +36,7 @@ function loadHls(){
  })
  return loadingHls
 }
-function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
+function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
  info.className='position-info'
@@ -84,16 +84,17 @@ function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
   hls?.destroy()
   video.removeAttribute('src');video.load()
  }
- function fallback(){
+ function fallback(mediaError=false){
   if(disposed||signal.aborted||!video.isConnected)return
   dispose()
   video.replaceWith(frame)
+  if(mediaError&&onDirectError)return onDirectError()
   embedded('Đã chuyển sang trình phát nhúng.')
  }
  signal.addEventListener('abort',dispose,{once:true})
  window.addEventListener('pagehide',()=>remember(true),{signal})
  document.addEventListener('visibilitychange',()=>{if(document.hidden)remember(true)},{signal})
- video.addEventListener('error',fallback)
+ video.addEventListener('error',()=>fallback(true))
  video.addEventListener('timeupdate',()=>remember())
  video.addEventListener('pause',()=>remember(true))
  video.addEventListener('ended',()=>remember(true))
@@ -127,8 +128,8 @@ function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
    return
   }
   hls=new Hls({maxBufferLength:20,backBufferLength:15})
-  hls.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)fallback()})
+  hls.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)fallback(true)})
   hls.loadSource(selected.hls)
   hls.attachMedia(video)
- }).catch(fallback)
+ }).catch(()=>fallback())
 }

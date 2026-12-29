@@ -655,6 +655,13 @@ function recordPlayerOpen(i){
 }
 
 let sourceCheck
+function orderedSources(options){
+ const primary=options.find(o=>o.provider==='PhimAPI'&&o.hls)
+  ||options.find(o=>/^PhimAPI(?: \d+)?$/.test(o.provider)&&o.hls)
+  ||options.find(o=>/^PhimAPI(?: \d+)?$/.test(o.provider))
+ const rank=o=>o===primary?0:o.provider==='VodPhim'?1:o.provider==='VSMOV'?2:3
+ return [...options].sort((a,b)=>rank(a)-rank(b))
+}
 function stream(i,requested,choice,failed=new Set(),confirmed=false){
  sourceCheck?.abort()
  let n=requested??times[i]?.episode??0
@@ -668,8 +675,8 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   return
  }
  const item=items[n]
- const options=item.options||[{provider:sources.get(i).provider,url:item.url}]
- const selected=options[choice]||options.find(o=>o.provider===last?.provider)||options[0]
+ const options=orderedSources(item.options||[{provider:sources.get(i).provider,url:item.url}])
+ const selected=options[choice]||options[0]
  if(choice===undefined&&!confirmed){
   const key=positionKey(i,item.name)
   if(askResume(films[i][1]+' · '+item.name,savedPosition(key),!selected.hls&&!canStartAt(selected),restart=>{
@@ -689,14 +696,15 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  if(failed.size)notice.textContent='Đã chuyển sang '+selected.provider+' cho cùng tập.'
  const controller=sourceCheck=new AbortController()
  function fail(){
-  if(!frame.isConnected||!modal.open||current!==i||failed.has(selected.url))return
+  if(controller.signal.aborted||!frame.isConnected||!modal.open||current!==i||failed.has(selected.url))return
   failed.add(selected.url)
   const next=options.findIndex(o=>!failed.has(o.url))
   if(next!==-1)return stream(i,n,next,failed)
   notice.textContent='Không còn nguồn khác cho tập này. Hãy thử lại sau.'
  }
  frame.onerror=fail
- mountPlayback({id:i,item,options,selected,frame,signal:controller.signal,onEmbed(src){
+ mountPlayback({id:i,item,selected,frame,signal:controller.signal,
+  onDirectError:options.some(o=>o.url!==selected.url&&!failed.has(o.url))?fail:null,onEmbed(src){
   frame.src=src
   if(options.length<2)return
   const params=new URLSearchParams({id:-i,check:1,episode:item.name,provider:selected.provider})

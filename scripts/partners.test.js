@@ -1,7 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parsePartner,savePartners,collectPartners} from '../lib/partners.js'
-import {combine,resolve,checkEmbed} from '../lib/playback.js'
+import {combine,resolve,checkEmbed,directHls} from '../lib/playback.js'
+test('use only supplied HLS on known hosts and preserve it when merging embeds',()=>{
+ const hls='https://a.kvp1226.com/demo/index.m3u8'
+ assert.equal(directHls(hls),hls)
+ for(const url of ['https://example.org/index.m3u8','http://a.kvp1226.com/demo/index.m3u8',hls+'.html',undefined])
+  assert.equal(directHls(url),undefined)
+ const kk=combine([{provider:'KK',items:[{name:'Tập 01',url:'first',hls}]}])
+ const both=combine([kk,{provider:'Other',items:[{name:'1',url:'second'}]}])
+ assert.equal(both.items[0].options[0].hls,hls)
+ assert.equal(both.items[0].options.length,2)
+})
 
 const sample=()=>({movie:{slug:'demo',name:'Demo',tmdb:{type:'tv',id:123,season:2}},
  episodes:[{server_name:'Vietsub #1',server_data:[{name:'01',link_embed:'https://playembed.vip/player/test/sub'}]}]})

@@ -70,10 +70,26 @@ export default async function handler(req,res){
    const where=parts?sql`${family}=(select ${family} from movies m left join catalog_meta c on c.movie_id=m.id where m.id=${parts})`:
    selected.length?sql`m.id=any(${selected}::int[])`:sql`${filters} and ${match}`
   const rank=single?sql`1`:sql`row_number() over(partition by coalesce(${family},m.id::text) order by (m.identity_key like 'source:%'),c.part,m.playable desc,m.id)`
-  const order=parts?sql`p.part,p.id`:sql`p.playable desc,p.score desc,p.modified desc,p.id`
+  const sort=single?'':String(req.query.sort||'')
+  const orders=new Map([
+   ['updated',sql`p.modified desc,p.id`],['earliest',sql`p.modified,p.id`],
+   ['new',sql`p.release_year desc nulls last,p.modified desc,p.id`],
+   ['old',sql`p.release_year nulls last,p.modified desc,p.id`],
+   ['az',sql`p.title collate "vi-x-icu",p.id`],['za',sql`p.title collate "vi-x-icu" desc,p.id`],
+   ['week',sql`p.starts desc nulls last,p.modified desc,p.id`]
+  ])
+  const order=parts?sql`p.part,p.id`:orders.get(sort)||sql`p.playable desc,p.score desc,p.modified desc,p.id`
+  const extra=['az','za'].includes(sort)?sql`,btrim(m.data->>'name') as title`:
+   ['new','old'].includes(sort)?sql`,substring(m.data->>'year' from '^[0-9]{4}$') as release_year`:
+   sort==='week'?sql`,weekly.starts`:sql``
+  const popularity=sort==='week'?sql`left join (
+   select movie_id,sum(starts) starts from movie_view_daily
+   where day between (now() at time zone 'Asia/Ho_Chi_Minh')::date-6 and (now() at time zone 'Asia/Ho_Chi_Minh')::date
+   group by movie_id) weekly on weekly.movie_id=m.id`:sql``
   return sql`with ranked as (
-    select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part,${rank} as rn
+    select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part,${rank} as rn ${extra}
     from movies m left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
+    ${popularity}
     where m.data->>'adult' is null and ${where}
    ), picks as (
     select * from ranked p where p.rn=1 order by ${order}

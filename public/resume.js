@@ -1,0 +1,121 @@
+// Progress belongs to one catalog ID and episode, never to a provider URL.
+const playbackPositions=new Map()
+function positionKey(id,name){
+ const key=String(name).trim().toLowerCase().replace(/^(?:tập\s*|ep\s*)?0*(\d+)$/,'ep-$1')
+ return 'kphim:time:m'+(-id)+':'+key
+}
+function savedPosition(key){
+ try{return playbackPositions.get(key)||JSON.parse(localStorage.getItem(key))}catch{return null}
+}
+function savePosition(key,point){
+ playbackPositions.set(key,point)
+ try{localStorage.setItem(key,JSON.stringify(point))}catch{}
+}
+function clockLabel(time){
+ return new Date(Math.floor(time)*1000).toISOString().slice(11,19)
+}
+let loadingHls
+function loadHls(){
+ if(!loadingHls)loadingHls=new Promise((resolve,reject)=>{
+  const script=document.createElement('script')
+  script.src='/vendor/hls.light.min.js'
+  script.onload=()=>resolve(window.Hls)
+  script.onerror=()=>{loadingHls=null;reject(Error('HLS unavailable'))}
+  document.head.append(script)
+ })
+ return loadingHls
+}
+function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
+ const key=positionKey(id,item.name)
+ const info=document.createElement('div')
+ info.className='position-info'
+ frame.nextElementSibling.querySelector('[role=status]').after(info)
+ function embedded(message=''){
+  const saved=savedPosition(key)
+  info.textContent=message+(saved?.time?' Mốc đã lưu '+clockLabel(saved.time)+'. Tua thủ công trên nguồn nhúng.':'')
+  if(options.some(o=>o.hls)){
+   const form=document.createElement('form')
+   form.innerHTML='<label>Mốc trên nguồn nhúng <input aria-label="Mốc thời gian" placeholder="12:34 hoặc 1:12:34" maxlength="8" required></label><button>Lưu mốc</button><span role="status"></span>'
+   const input=form.querySelector('input'),note=form.querySelector('span')
+   form.onsubmit=e=>{
+    e.preventDefault()
+    const value=input.value.trim()
+    if(!/^(?:\d{1,2}:)?[0-5]?\d:[0-5]\d$/.test(value)){
+     note.textContent='Nhập phút:giây hoặc giờ:phút:giây.';return
+    }
+    const time=value.split(':').reduce((sum,n)=>sum*60+Number(n),0)
+    if(time>=86400){note.textContent='Mốc không hợp lệ.';return}
+    savePosition(key,{time,manual:true})
+    note.textContent='Đã lưu '+clockLabel(time)+'. Chọn nguồn có nhãn Tua để tiếp tục.'
+   }
+   info.append(form)
+  }
+  onEmbed()
+ }
+ if(!selected.hls)return embedded()
+ const video=document.createElement('video')
+ video.controls=true;video.playsInline=true;video.autoplay=true;video.preload='auto'
+ video.setAttribute('aria-label','Trình phát KPhim')
+ frame.replaceWith(video)
+ let hls,disposed=false,ready=false,lastWrite=0
+ const saved=savedPosition(key)
+ function remember(force=false){
+  if(!ready||video.seeking||!Number.isFinite(video.duration)||!video.currentTime)return
+  if(!force&&Date.now()-lastWrite<1000)return
+  lastWrite=Date.now()
+  savePosition(key,{time:video.ended?0:video.currentTime,duration:video.duration})
+ }
+ function dispose(){
+  if(disposed)return
+  remember(true);disposed=true;ready=false
+  hls?.destroy()
+  video.removeAttribute('src');video.load()
+ }
+ function fallback(){
+  if(disposed||signal.aborted||!video.isConnected)return
+  dispose()
+  video.replaceWith(frame)
+  embedded('Đã chuyển sang trình phát nhúng.')
+ }
+ signal.addEventListener('abort',dispose,{once:true})
+ window.addEventListener('pagehide',()=>remember(true),{signal})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)remember(true)},{signal})
+ video.addEventListener('error',fallback)
+ video.addEventListener('timeupdate',()=>remember())
+ video.addEventListener('pause',()=>remember(true))
+ video.addEventListener('ended',()=>remember(true))
+ video.addEventListener('seeked',()=>{
+  if(disposed)return
+  if(!ready&&saved?.time&&Math.abs(video.currentTime-saved.time)<1)
+   info.textContent='Đã tiếp tục từ '+clockLabel(video.currentTime)+'.'
+  ready=true
+  if(video.currentTime===0)savePosition(key,{time:0})
+  else remember(true)
+ })
+ function start(){
+  if(ready||disposed||!Number.isFinite(video.duration)||video.duration<=0)return
+  if(saved?.time>0&&saved.time<video.duration-1){
+   if(saved.duration&&Math.abs(video.duration-saved.duration)>Math.max(15,video.duration*.05)){
+    info.textContent='Thời lượng hai bản khác nhau. Mốc cũ '+clockLabel(saved.time)+'.'
+   }else{
+    try{video.currentTime=saved.time;return}catch{}
+   }
+  }
+  ready=true
+ }
+ video.addEventListener('loadedmetadata',start)
+ video.addEventListener('durationchange',start)
+ if(video.canPlayType('application/vnd.apple.mpegurl')&&(!window.MediaSource||/Apple/.test(navigator.vendor)))video.src=selected.hls
+ else loadHls().then(Hls=>{
+  if(disposed||signal.aborted)return
+  if(!Hls?.isSupported()){
+   if(video.canPlayType('application/vnd.apple.mpegurl'))video.src=selected.hls
+   else fallback()
+   return
+  }
+  hls=new Hls({maxBufferLength:20,backBufferLength:15})
+  hls.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)fallback()})
+  hls.loadSource(selected.hls)
+  hls.attachMedia(video)
+ }).catch(fallback)
+}

@@ -14,12 +14,14 @@ try{
    if(u.hostname==='media.test'&&/^\/test\d*\.(ts|m3u8)$/.test(file))return r.fulfill({
     path:'node_modules/.kphim-hls'+file,headers:{'access-control-allow-origin':'*'},
     contentType:file.endsWith('.ts')?'video/mp2t':'application/vnd.apple.mpegurl'})
+   if(['playembed.vip','v8.streamvsmov.com'].includes(u.hostname))return r.fulfill({contentType:'text/html',body:'<p>Fixture</p>'})
    if(u.hostname!=='fixture.test')return r.abort()
    if(file==='/api/movies'&&u.searchParams.has('check'))return r.fulfill({json:{state:'available'}})
    if(file==='/api/movies')return r.fulfill({json:{items:[1,2].map(n=>({name:'Tập '+n,url:'about:blank',options:[
     {provider:'One',url:'about:blank#1',hls:'https://media.test/test.m3u8?a'},
     {provider:'Two',url:'about:blank#2',hls:'https://media.test/test.m3u8?b'},
-    {provider:'Embed',url:'about:blank#3'}
+    {provider:'VodPhim',url:'https://playembed.vip/player/demo/sub'},
+    {provider:'VSMOV',url:'https://v8.streamvsmov.com/video/demo'}
    ]}))}})
    if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:'Phim bộ'}}]}})
    if(file==='/api/catalog')return r.fulfill({json:[]})
@@ -43,10 +45,15 @@ try{
   await check(0)
   await p.click('button:text("Tập trước")')
   await check(71.25)
-  await p.click('button:text("Embed")')
+  await p.click('button:text("VodPhim")')
+  assert.equal(await p.locator('article iframe').getAttribute('src'),'https://playembed.vip/player/demo/sub?t=71')
+  await p.click('button:text("VSMOV")')
+  assert.equal(await p.locator('article iframe').getAttribute('src'),'https://v8.streamvsmov.com/video/demo')
   assert.match(await p.locator('.position-info').innerText(),/00:01:11/)
   await p.fill('.position-info input','00:42')
   await p.click('button:text("Lưu mốc")')
+  await p.click('button:text("VodPhim")')
+  assert.equal(await p.locator('article iframe').getAttribute('src'),'https://playembed.vip/player/demo/sub?t=42')
   await p.click('button:text("One")')
   await check(42)
   await p.reload()

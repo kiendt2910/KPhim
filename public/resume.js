@@ -14,6 +14,17 @@ function savePosition(key,point){
 function clockLabel(time){
  return new Date(Math.floor(time)*1000).toISOString().slice(11,19)
 }
+// VodPhim documents t in whole seconds. Never append it to other iframes.
+function canStartAt(option){
+ return option.provider==='VodPhim'&&/^https:\/\/playembed\.vip\/player\/[\w-]+(?:\/sub)?$/.test(option.url)
+}
+function startURL(option,point){
+ if(!canStartAt(option)||!Number.isFinite(point?.time)||point.time<1||point.time>=86400)return option.url
+ if(point.duration&&point.time>=point.duration-1)return option.url
+ const url=new URL(option.url)
+ url.searchParams.set('t',Math.floor(point.time))
+ return url.href
+}
 let loadingHls
 function loadHls(){
  if(!loadingHls)loadingHls=new Promise((resolve,reject)=>{
@@ -32,10 +43,12 @@ function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
  frame.nextElementSibling.querySelector('[role=status]').after(info)
  function embedded(message=''){
   const saved=savedPosition(key)
-  info.textContent=message+(saved?.time?' Mốc đã lưu '+clockLabel(saved.time)+'. Tua thủ công trên nguồn nhúng.':'')
-  if(options.some(o=>o.hls)){
+  const src=startURL(selected,saved)
+  info.textContent=message+(src!==selected.url?' Đã gửi mốc '+clockLabel(saved.time)+' cho VodPhim.':
+   saved?.time?' Mốc đã lưu '+clockLabel(saved.time)+'. Tua thủ công trên nguồn nhúng.':'')
+  if(options.some(o=>o.hls||canStartAt(o))){
    const form=document.createElement('form')
-   form.innerHTML='<label>Mốc trên nguồn nhúng <input aria-label="Mốc thời gian" placeholder="12:34 hoặc 1:12:34" maxlength="8" required></label><button>Lưu mốc</button><span role="status"></span>'
+   form.innerHTML='<label>Trước khi đổi nguồn, nhập mốc đang xem <input aria-label="Mốc thời gian" placeholder="12:34 hoặc 1:12:34" maxlength="8" required></label><button>Lưu mốc</button><span role="status"></span>'
    const input=form.querySelector('input'),note=form.querySelector('span')
    form.onsubmit=e=>{
     e.preventDefault()
@@ -46,11 +59,11 @@ function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
     const time=value.split(':').reduce((sum,n)=>sum*60+Number(n),0)
     if(time>=86400){note.textContent='Mốc không hợp lệ.';return}
     savePosition(key,{time,manual:true})
-    note.textContent='Đã lưu '+clockLabel(time)+'. Chọn nguồn có nhãn Tua để tiếp tục.'
+    note.textContent='Đã lưu '+clockLabel(time)+'. Chọn nguồn có nhãn Tua hoặc Nhận mốc để tiếp tục.'
    }
    info.append(form)
   }
-  onEmbed()
+  onEmbed(src)
  }
  if(!selected.hls)return embedded()
  const video=document.createElement('video')

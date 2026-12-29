@@ -32,19 +32,22 @@ let searchTimer,searchRequest
 const facets={genre:'',country:'',year:''}
 const clearFacets=()=>{for(const key in facets)facets[key]=''}
 let options
-let sortMode=''
+const defaultSort=()=>page===3?'recent':'new'
+let sortMode=defaultSort()
 const collator=new Intl.Collator('vi',{numeric:true,sensitivity:'base'})
 function sortChoices(){
- const choices={'':['Mặc định','Đề xuất','Mới lưu','Vừa xem','Phù hợp nhất','Mặc định'][page]}
+ const choices={new:'Năm phim mới → cũ',old:'Năm phim cũ → mới'}
+ if([1,4].includes(page))choices.relevance=page===4?'Phù hợp nhất':'Đề xuất'
+ if([2,3].includes(page))choices.recent=page===3?'Vừa xem':'Mới lưu'
  if([1,4].includes(page)&&!['Anime','Phim ngắn'].includes(filter))
-  Object.assign(choices,{updated:'Mới cập nhật',earliest:'Cập nhật cũ nhất',week:'Lượt mở · 7 ngày'})
+  Object.assign(choices,{updated:'Cập nhật mới → cũ',earliest:'Cập nhật cũ → mới',week:'Lượt mở · 7 ngày'})
  if(page===3)choices.first='Xem lâu nhất trước'
  if(page===2)choices.first='Lưu lâu nhất trước'
- return {...choices,new:'Năm mới nhất',old:'Năm cũ nhất',az:'Tên A → Z',za:'Tên Z → A'}
+ return {...choices,az:'Tên A → Z',za:'Tên Z → A'}
 }
 function sortControl(){
  const choices=sortChoices()
- if(!Object.hasOwn(choices,sortMode))sortMode=''
+ if(!Object.hasOwn(choices,sortMode))sortMode=defaultSort()
  return '<label class="sort-control">Sắp xếp<select id="sort">'+Object.entries(choices).map(([value,label])=>
   '<option value="'+value+'"'+(value===sortMode?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'
 }
@@ -67,7 +70,7 @@ function address(){
  const params=new URLSearchParams()
  if(page===1||page===4)for(const [key,value] of [['loai',filter==='Tất cả'?'':filter],['q',query],['the-loai',facets.genre],['quoc-gia',facets.country],['nam',facets.year]])if(value)params.set(key,value)
  if(page===5&&query)params.set('q',query)
- if(sortMode)params.set('sap-xep',sortMode)
+ if(sortMode!==defaultSort())params.set('sap-xep',sortMode)
  if(opened){
   params.set('phim',(opened.i<0?'m':'v')+Math.abs(opened.i))
   if(opened.tap!=null)params.set('tap',opened.tap+1)
@@ -83,7 +86,7 @@ function readAddress(){
  const [path,search]=location.hash.replace(/^#\/?/,'').split('?'),params=new URLSearchParams(search)
  page=Math.max(0,paths.indexOf(path));query=params.get('q')||'';filter=params.get('loai')||'Tất cả'
  sortMode=params.get('sap-xep')||''
- if(!Object.hasOwn(sortChoices(),sortMode))sortMode=''
+ if(!Object.hasOwn(sortChoices(),sortMode))sortMode=defaultSort()
  facets.genre=params.get('the-loai')||'';facets.country=params.get('quoc-gia')||'';facets.year=params.get('nam')||''
  const film=params.get('phim')?.match(/^([mv])(\d{1,9})$/),tap=/^\d+$/.test(params.get('tap'))?Number(params.get('tap')):0
  opened=film?{i:film[1]==='m'?-film[2]:Number(film[2]),tap:Number.isSafeInteger(tap)&&tap>0?tap-1:null}:null
@@ -304,7 +307,7 @@ function render(){
  warmHero()
  startHeroTimer()
 }
-function go(n,kind='Tất cả'){filter=kind;clearFacets();page=n;sortMode='';query='';syncAddress(true,null);render();scrollTo(0,0)}
+function go(n,kind='Tất cả'){filter=kind;clearFacets();page=n;sortMode=defaultSort();query='';syncAddress(true,null);render();scrollTo(0,0)}
 $('#logo').onclick=()=>go(0);$('#search').onclick=()=>go(4);$('#profile').onclick=()=>go(3)
 function details(i){
  current=i; if(i<0)return movieDetails(i)
@@ -466,7 +469,7 @@ async function browse(offset){
 async function loadMovies(){
  const persisted=[...new Set([...saved,...Object.keys(times).map(Number)])].filter(i=>i<0).map(i=>-i)
  const tasks=['Phim lẻ','Phim bộ','Hoạt hình','TV Shows'].map(async kind=>{
-  const result=await fetchLibrary({kind})
+  const result=await fetchLibrary({kind,sort:'new'})
   homeIds.push(...registerMovies(result.rows).slice(0,20))
  })
  tasks.push(fetchLibrary({spotlight:1}).then(({rows,trackingEnabled})=>{
@@ -649,7 +652,7 @@ function stream(i,requested,choice,failed=new Set()){
  const options=item.options||[{provider:sources.get(i).provider,url:item.url}]
  const selected=options[choice]||options.find(o=>o.provider===last?.provider)||options[0]
  const switcher=options.length>1?'<div class="player-actions providers" role="group" aria-label="Nguồn Vietsub">'+
-  options.map((o,k)=>'<button aria-pressed="'+(o===selected)+'" onclick="stream('+i+','+n+','+k+')">'+escapeText(o.provider)+(o.hls?' · Tua':'')+'</button>').join('')+'</div>':''
+  options.map((o,k)=>'<button aria-pressed="'+(o===selected)+'" onclick="stream('+i+','+n+','+k+')">'+escapeText(o.provider)+(o.hls?' · Tua':canStartAt(o)?' · Nhận mốc':'')+'</button>').join('')+'</div>':''
  markOpen(i,n)
  const step=(to,label)=>items[to]?`<button onclick="stream(${i},${to})">${label}</button>`:''
  box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><p>${escapeText(selected.provider)} · Vietsub</p>${switcher}<div class="player-actions">${step(n-1,'‹ Tập trước')}${step(n+1,'Tập sau ›')}<button onclick="details(${i})">Thông tin phim</button></div>${items.length>1?episodeButtons(i,n):''}</div>`
@@ -667,8 +670,8 @@ function stream(i,requested,choice,failed=new Set()){
   notice.textContent='Không còn nguồn khác cho tập này. Hãy thử lại sau.'
  }
  frame.onerror=fail
- mountPlayback({id:i,item,options,selected,frame,signal:controller.signal,onEmbed(){
-  frame.src=selected.url
+ mountPlayback({id:i,item,options,selected,frame,signal:controller.signal,onEmbed(src){
+  frame.src=src
   if(options.length<2)return
   const params=new URLSearchParams({id:-i,check:1,episode:item.name,provider:selected.provider})
   fetch('/api/movies?'+params,{signal:controller.signal})

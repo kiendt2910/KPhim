@@ -69,8 +69,10 @@ export default async function handler(req,res){
   const find=(match,score)=>{
    const where=parts?sql`${family}=(select ${family} from movies m left join catalog_meta c on c.movie_id=m.id where m.id=${parts})`:
    selected.length?sql`m.id=any(${selected}::int[])`:sql`${filters} and ${match}`
-  const rank=single?sql`1`:sql`row_number() over(partition by coalesce(${family},m.id::text) order by (m.identity_key like 'source:%'),c.part,m.playable desc,m.id)`
-  const sort=single?'':String(req.query.sort||'')
+  const sort=single?'':String(req.query.sort||'new')
+  const familyYear=sort==='new'?sql`substring(m.data->>'year' from '^[0-9]{4}$') desc nulls last,`:
+   sort==='old'?sql`substring(m.data->>'year' from '^[0-9]{4}$') nulls last,`:sql``
+  const rank=single?sql`1`:sql`row_number() over(partition by coalesce(${family},m.id::text) order by ${familyYear} (m.identity_key like 'source:%'),c.part,m.playable desc,m.id)`
   const orders=new Map([
    ['updated',sql`p.modified desc,p.id`],['earliest',sql`p.modified,p.id`],
    ['new',sql`p.release_year desc nulls last,p.modified desc,p.id`],

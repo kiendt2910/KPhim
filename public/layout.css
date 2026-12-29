@@ -166,3 +166,8 @@ main>.sort-control{margin:0 var(--pad) 18px;justify-content:flex-end}
  .hero .dots button{width:clamp(25px,10vw,44px)}
  .hero .dots{left:6px;max-width:calc(100% - 104px)}
 }
+.resume-choice{padding:clamp(24px,5vw,64px);text-align:center;overflow-wrap:anywhere}
+.resume-choice strong{color:#bdc6d5}
+.resume-choice .player-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.resume-choice .player-actions button{min-height:46px;padding:0 20px}
+.resume-choice .player-actions button:first-child{background:white;color:#101114}

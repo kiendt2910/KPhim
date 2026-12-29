@@ -328,9 +328,28 @@ function initYT(){
  yt=new YT.Player('player',{events:{onError(){if($('#status'))$('#status').textContent='Không thể phát tại đây. Hãy thử mở trên YouTube.'},onStateChange(e){if(e.data===0&&i>=9){const next=episodes(i).find(n=>ep(n)===ep(i)+1);if(next)choose(next)}},onReady(e){if(e.target!==yt)return;timer=setInterval(()=>remember(i,yt.getCurrentTime(),yt.getDuration()),2000)}}})
 }
 window.onYouTubeIframeAPIReady=initYT
-function play(i){
+function askResume(label,point,manual,proceed){
+ const t=point?.time
+ if(!Number.isFinite(t)||t<1||t>=86400||(point.duration&&t>=point.duration-1))return false
+ box.innerHTML='<div class="resume-choice"><strong></strong><h2>Xem tiếp từ '+clockLabel(t)+'?</h2>'+
+  (manual?'<p>Nguồn này có thể cần tua thủ công đến mốc đã lưu.</p>':'')+
+  '<div class="player-actions"><button>Xem tiếp</button><button>Xem từ đầu</button></div></div>'
+ box.querySelector('strong').textContent=label
+ const [resume,restart]=box.querySelectorAll('button')
+ resume.onclick=()=>proceed(false)
+ restart.onclick=()=>proceed(true)
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0
+ resume.focus()
+ return true
+}
+function play(i,confirmed=false){
  sourceCheck?.abort()
  current=i
+ if(!confirmed&&askResume(films[i][1],{time:times[i]?.t,duration:times[i]?.d},false,restart=>{
+  if(restart){delete times[i];localStorage.times=JSON.stringify(times)}
+  play(i,true)
+ }))return
  markOpen(i,0)
  const local=!i||isClassic(i),[item,file,subFile]=i?classicFilms[i-CLASSIC]||[]:['Sintel','sintel-2048-stereo.mp4','/vi.srt']
  const page=i&&local?'https://archive.org/details/'+item:'https://www.youtube.com/watch?v='+films[i][5]
@@ -636,7 +655,7 @@ function recordPlayerOpen(i){
 }
 
 let sourceCheck
-function stream(i,requested,choice,failed=new Set()){
+function stream(i,requested,choice,failed=new Set(),confirmed=false){
  sourceCheck?.abort()
  let n=requested??times[i]?.episode??0
  const items=sources.get(i).items
@@ -651,6 +670,13 @@ function stream(i,requested,choice,failed=new Set()){
  const item=items[n]
  const options=item.options||[{provider:sources.get(i).provider,url:item.url}]
  const selected=options[choice]||options.find(o=>o.provider===last?.provider)||options[0]
+ if(choice===undefined&&!confirmed){
+  const key=positionKey(i,item.name)
+  if(askResume(films[i][1]+' · '+item.name,savedPosition(key),!selected.hls&&!canStartAt(selected),restart=>{
+   if(restart)savePosition(key,{time:0})
+   stream(i,n,choice,failed,true)
+  }))return
+ }
  const switcher=options.length>1?'<div class="player-actions providers" role="group" aria-label="Nguồn Vietsub">'+
   options.map((o,k)=>'<button aria-pressed="'+(o===selected)+'" onclick="stream('+i+','+n+','+k+')">'+escapeText(o.provider)+(o.hls?' · Tua':canStartAt(o)?' · Nhận mốc':'')+'</button>').join('')+'</div>':''
  markOpen(i,n)

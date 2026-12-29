@@ -52,6 +52,7 @@ try{
  await p.click('button:text("Tập sau")')
  await seek(29)
  await p.click('button:text("Tập trước")')
+ await p.click('.resume-choice button:text("Xem tiếp")')
  await check(71.25)
  await p.route('**/api/movies?*check=1*',r=>r.fulfill({json:{state:r.request().url().includes('provider=P1')?'failed':'available'}}))
  await p.click('button:text("P1")')

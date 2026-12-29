@@ -46,9 +46,9 @@ function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
   const src=startURL(selected,saved)
   info.textContent=message+(src!==selected.url?' Đã gửi mốc '+clockLabel(saved.time)+' cho VodPhim.':
    saved?.time?' Mốc đã lưu '+clockLabel(saved.time)+'. Tua thủ công trên nguồn nhúng.':'')
-  if(options.some(o=>o.hls||canStartAt(o))){
+  {
    const form=document.createElement('form')
-   form.innerHTML='<label>Trước khi đổi nguồn, nhập mốc đang xem <input aria-label="Mốc thời gian" placeholder="12:34 hoặc 1:12:34" maxlength="8" required></label><button>Lưu mốc</button><span role="status"></span>'
+   form.innerHTML='<label>Lưu vị trí xem thủ công <input aria-label="Mốc thời gian" placeholder="12:34 hoặc 1:12:34" maxlength="8" required></label><button>Lưu mốc</button><span role="status"></span>'
    const input=form.querySelector('input'),note=form.querySelector('span')
    form.onsubmit=e=>{
     e.preventDefault()
@@ -59,7 +59,7 @@ function mountPlayback({id,item,options,selected,frame,signal,onEmbed}){
     const time=value.split(':').reduce((sum,n)=>sum*60+Number(n),0)
     if(time>=86400){note.textContent='Mốc không hợp lệ.';return}
     savePosition(key,{time,manual:true})
-    note.textContent='Đã lưu '+clockLabel(time)+'. Chọn nguồn có nhãn Tua hoặc Nhận mốc để tiếp tục.'
+    note.textContent=time?'Đã lưu '+clockLabel(time)+' cho lần mở tập sau.':'Đã đặt lại về đầu tập.'
    }
    info.append(form)
   }

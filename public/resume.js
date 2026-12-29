@@ -87,13 +87,43 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
  const video=document.createElement('video')
  video.controls=true;video.playsInline=true;video.autoplay=true;video.preload='auto'
  video.setAttribute('aria-label','Trình phát KPhim')
- frame.replaceWith(video)
+ const stage=document.createElement('section')
+ stage.className='movie-stage'
+ stage.innerHTML='<details class="movie-settings"><summary aria-label="Cài đặt phụ đề và chất lượng" title="Phụ đề và chất lượng">⚙</summary><div class="movie-options"><div class="quality-slot">Chất lượng tự động</div></div></details>'
+ const settings=stage.querySelector('details'),quality=stage.querySelector('.quality-slot')
+ const screen=document.createElement('button')
+ screen.type='button'
+ screen.className='movie-screen'
+ screen.setAttribute('aria-label','Bật hoặc tắt toàn màn hình')
+ screen.textContent='⛶'
+ screen.onclick=()=>toggleMovieScreen(video)
+ stage.append(screen)
+ stage.prepend(video)
+ frame.replaceWith(stage)
+ video.addEventListener('pointerdown',()=>{settings.open=false})
+ stage.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&settings.open){
+   event.preventDefault()
+   settings.open=false
+   settings.querySelector('summary').focus()
+  }
+ })
+ let idle
+ function reveal(){
+  stage.classList.remove('idle')
+  clearTimeout(idle)
+  if(!video.paused)idle=setTimeout(()=>stage.classList.add('idle'),3000)
+ }
+ stage.addEventListener('pointermove',reveal)
+ stage.addEventListener('pointerdown',reveal)
+ video.addEventListener('play',reveal)
+ video.addEventListener('pause',reveal)
  const tools=document.createElement('div')
  tools.className='playback-tools'
  tools.innerHTML='<button type="button">Toàn màn hình (F)</button><span>K / Space · Phát hoặc dừng &nbsp; J / L · Tua 10 giây &nbsp; ← / → · Tua 5 giây &nbsp; M · Tắt tiếng</span>'
  tools.querySelector('button').onclick=()=>toggleMovieScreen(video)
  info.before(tools)
- const clearSubs=window.KPhimSubs?.mount(video,tools,data,item,key)
+ const clearSubs=window.KPhimSubs?.mount(video,quality,data,item,key,selected.provider)
  let hls,disposed=false,ready=false,lastWrite=0
  function remember(force=false){
   if(!ready||video.seeking||!Number.isFinite(video.duration)||!video.currentTime)return
@@ -104,6 +134,7 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
  function dispose(){
   if(disposed)return
   clearSubs?.()
+  clearTimeout(idle)
   tools.remove()
   report?.remove()
   remember(true);disposed=true;ready=false
@@ -113,7 +144,7 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
  function fallback(mediaError=false){
   if(disposed||signal.aborted||!video.isConnected)return
   dispose()
-  video.replaceWith(frame)
+  stage.replaceWith(frame)
   if(mediaError&&onDirectError)return onDirectError()
   embedded('Đã chuyển sang trình phát nhúng.')
  }
@@ -126,7 +157,7 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
   report=document.createElement('button')
   report.textContent='Lỗi phát? Đổi nguồn'
   report.onclick=mediaFailed
-  video.nextElementSibling.querySelector('.providers')?.after(report)
+  stage.nextElementSibling.querySelector('.providers')?.after(report)
   report.className='report-playback'
  }
  video.addEventListener('error',mediaFailed)
@@ -164,7 +195,7 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
   }
   hls=new Hls({maxBufferLength:20,backBufferLength:15})
   hls.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)mediaFailed()})
-  hls.on(Hls.Events.MANIFEST_PARSED,()=>qualityMenu(hls,tools))
+  hls.on(Hls.Events.MANIFEST_PARSED,()=>qualityMenu(hls,quality))
   hls.loadSource(selected.hls)
   hls.attachMedia(video)
  }).catch(()=>fallback())
@@ -173,7 +204,7 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
 async function toggleMovieScreen(player){
  try{
   if(document.fullscreenElement)await document.exitFullscreen()
-  else if(player.requestFullscreen)await player.requestFullscreen()
+  else if(player.requestFullscreen)await (player.closest('.movie-stage')||player).requestFullscreen()
   else player.webkitEnterFullscreen?.()
  }catch{player.webkitEnterFullscreen?.()}
 }
@@ -212,5 +243,5 @@ function qualityMenu(hls,tools){
  if(select.disabled&&hls.levels.length===1)select.selectedIndex=1
  select.onchange=()=>{hls.currentLevel=Number(select.value)}
  label.append(select)
- tools.prepend(label)
+ tools.replaceChildren(label)
 }

@@ -90,7 +90,7 @@ async function read(url,signal,limit){
   return text+decoder.decode()
  }finally{clearTimeout(timeout);signal.removeEventListener('abort',abort)}
 }
-function mount(video,tools,data,item,key){
+function mount(video,tools,data,item,key,provider){
  const target=identify(data,item.name)
  const scope=key+':subs',preference=(window.accountPrefix||'')+'kphim:subtitle-mode'
  const get=(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}}
@@ -104,6 +104,73 @@ function mount(video,tools,data,item,key){
  if(!mode.value)mode.value='off'
  const parts=[],controller=new AbortController(),signal=controller.signal
  let track,listing,revision=0,disposed=false
+ const auto=document.createElement('label')
+ auto.className='auto-sync'
+ auto.innerHTML='<input type="checkbox"> Tự khớp lời thoại <small>Phân tích trên thiết bị khi phát ở tốc độ 1×. Tải khoảng 14 MB lần đầu. Chỉnh tay sẽ ưu tiên mốc của bạn.</small><output aria-live="polite"></output>'
+ panel.querySelector('.caption-langs').before(auto)
+ const toggle=auto.querySelector('input'),message=auto.querySelector('output')
+ const autoKey=preference+':auto'
+ toggle.checked=get(autoKey,'on')==='on'
+ // Reuse only an exact episode, provider, duration and subtitle file match.
+ function cacheKey(p){
+  const file=p.options[p.select.selectedIndex]?.id
+  if(!file||p.select.value==='local'||!provider||!Number.isFinite(video.duration))return
+  return [scope,'speech-v1',provider,Math.round(video.duration),p.lang,file].join(':')
+ }
+ function restore(){
+  let changed=false
+  for(const p of parts){
+   const id=cacheKey(p)
+   if(!id||!p.enabled||p.manual||!toggle.checked||p.correction!=null)continue
+   const value=Number(get(id,'NaN'))
+   if(Number.isFinite(value)&&Math.abs(value)<=60){p.correction=value;changed=true}
+  }
+  if(changed)show()
+ }
+ video.addEventListener('loadedmetadata',restore,{signal})
+ let stopSync
+ function stop(){
+  stopSync?.()
+  stopSync=null
+  message.textContent=''
+ }
+ function align(){
+  stop()
+  auto.hidden=mode.value==='off'
+  for(const p of parts)p.correction=p.previous=null
+  if(auto.hidden||!toggle.checked)return
+  const active=parts.filter(p=>p.enabled&&p.rows.length&&!p.manual)
+  if(!active.length){message.textContent='Đặt lại độ lệch để dùng tự động.';return}
+  if(!window.KPhimSync||!video.captureStream||!window.AudioWorkletNode){
+   message.textContent='Trình duyệt này chưa hỗ trợ tự khớp. Bạn có thể chỉnh tay.'
+   return
+  }
+  function describe(){
+   message.textContent=active.map(p=>p.label+': '+(p.correction==null?'đang dò thoại…':p.correction.toFixed(1)+' giây')).join(' · ')
+  }
+  restore()
+  describe()
+  let previousEpoch
+  stopSync=KPhimSync.observe(video,(start,bins,epoch)=>{
+   if(previousEpoch!==epoch)for(const p of active)p.previous=null
+   previousEpoch=epoch
+   let changed=false
+   for(const p of active){
+    const d=KPhimSync.estimate(p.rows,start,bins)
+    if(d==null){p.previous=null;continue}
+    if(p.previous!=null&&Math.abs(d-p.previous)<=.5&&(p.correction==null||Math.abs(d-p.correction)>.6)){
+     p.correction=Math.round((d+p.previous)*5)/10
+     const id=cacheKey(p)
+     if(id)set(id,p.correction)
+     changed=true
+    }
+    p.previous=d
+   }
+   describe()
+   if(changed)show()
+  },()=>{message.textContent='Không đọc được tiếng phim. Có thể chỉnh tay.'})
+ }
+ toggle.onchange=()=>{set(autoKey,toggle.checked?'on':'off');align();show()}
  function show(){
   if(disposed)return
   if(track){
@@ -115,7 +182,7 @@ function mount(video,tools,data,item,key){
   if(!groups.length)return
   if(!track)track=video.addTextTrack('subtitles','KPhim','und')
   track.mode='hidden'
-  for(const cue of merge(groups)){
+  for(const cue of merge(groups.map(p=>({...p,offset:p.correction??p.offset})))){
    const subtitle=new VTTCue(cue.start,cue.end,cue.text.replace(/</g,'&lt;'))
    subtitle.line=-3
    track.addCue(subtitle)
@@ -129,15 +196,21 @@ function mount(video,tools,data,item,key){
   const select=row.querySelector('select'),input=row.querySelector('[type=number]'),file=row.querySelector('[type=file]')
   const offsetKey=scope+':'+lang
   const p={lang,label,row,select,rows:[],options:[],offset:Number(get(offsetKey,0))||0,local:null,fileLabel:''}
+  const manualKey=offsetKey+':manual'
+  p.manual=get(manualKey,p.offset!==0?'1':'0')==='1'
   parts.push(p)
   input.value=String(p.offset)
-  input.onchange=()=>{
+  const setOffset=manual=>{
    p.offset=Math.max(-600,Math.min(600,Number(input.value)||0))
    input.value=String(p.offset)
+   p.manual=manual
+   set(manualKey,manual?'1':'0')
    set(offsetKey,p.offset)
+   align()
    show()
   }
-  row.querySelector('button').onclick=()=>{input.value='0';input.onchange()}
+  input.onchange=()=>setOffset(true)
+  row.querySelector('button').onclick=()=>{input.value='0';setOffset(false)}
   select.onchange=()=>{
    const fileId=p.options[Number(select.value)]?.id
    set(offsetKey+':file',fileId||'')
@@ -178,12 +251,15 @@ function mount(video,tools,data,item,key){
   })
  }
  async function update(){
+  stop()
+  auto.hidden=mode.value==='off'
   const turn=++revision
   const stale=()=>disposed||turn!==revision
   const on=mode.value!=='off'
   summary.textContent='Phụ đề rời · '+mode.selectedOptions[0].textContent
   retry.hidden=true
   for(const p of parts){
+   p.correction=null
    p.enabled=mode.value==='dual'||mode.value===p.lang
    p.row.hidden=!p.enabled
    p.select.hidden=!p.select.length
@@ -216,6 +292,7 @@ function mount(video,tools,data,item,key){
    failure=true
   }))
   if(stale())return
+  align()
   show()
   const missing=active.filter(p=>!p.rows.length).map(p=>p.label)
   retry.hidden=!target||!missing.length
@@ -236,7 +313,7 @@ function mount(video,tools,data,item,key){
   update()
  }
  update()
- return ()=>{disposed=true;controller.abort();panel.remove();if(track)track.mode='disabled'}
+ return ()=>{disposed=true;stop();controller.abort();panel.remove();if(track)track.mode='disabled'}
 }
 globalThis.KPhimSubs={identify,candidates,pair,parse,merge,mount}
 })()

@@ -244,3 +244,23 @@ article :is(video,iframe):fullscreen{width:100vw;height:100vh;max-height:none;ob
 .caption-panel p{font-size:14px;line-height:1.5;margin:10px 0}
 article video::cue{color:white;background-color:rgba(0,0,0,.78)}
 @media(max-width:600px){.caption-panel{padding:0 10px}.caption-langs>div{gap:8px}.caption-panel select,.caption-panel input{font-size:16px}.caption-langs select{flex-basis:calc(100% - 50px)}}
+
+.movie-stage{position:relative;padding:0;margin:0;background:black;isolation:isolate}
+.movie-stage:fullscreen video{height:100%;width:100%;object-fit:contain}
+.movie-stage .movie-screen{position:absolute;top:8px;left:60px;width:44px;height:44px;padding:0;border-radius:50%;background:#101218e6;border:1px solid #ffffff40;color:white;font:24px system-ui;cursor:pointer}
+.movie-settings[open]+.movie-screen{display:none}
+.movie-stage video::-webkit-media-controls-fullscreen-button{display:none}
+.movie-settings{position:absolute;inset:8px auto auto 8px;z-index:2;color:white;font-size:14px}
+.movie-settings>summary{display:grid;place-items:center;cursor:pointer;background:#101218e6;border:1px solid #ffffff40;border-radius:50%;width:44px;height:44px;font:26px system-ui}
+.movie-settings>summary::-webkit-details-marker{display:none}
+.movie-stage.idle :is(.movie-settings:not([open]),.movie-screen):not(:focus-visible):not(:hover):not(:has(:focus-visible)){opacity:0;pointer-events:none}
+.movie-settings[open]{width:min(440px,100% - 16px);max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;background:#15171dfc;border-radius:14px;border:1px solid #ffffff38}
+.movie-settings[open]>summary{position:sticky;top:0;z-index:1;width:100%;border:0;border-radius:0;font-size:0;background:#242631}
+.movie-settings[open]>summary:after{content:'Đóng cài đặt  ×';font:600 15px system-ui}
+.movie-options{padding:10px}
+.movie-options .caption-panel{margin-bottom:0}
+.quality-slot select{font:inherit;color:white;background:#282b34;border:1px solid #ffffff30;border-radius:8px;max-width:100%;min-height:44px;padding:6px}
+
+.caption-panel .auto-sync{display:block;margin:12px 0;cursor:pointer}
+.auto-sync input{width:20px;height:20px;vertical-align:middle;accent-color:#70c5ff}
+.auto-sync output{display:block;line-height:1.5;color:#a7d9ff}

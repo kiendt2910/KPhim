@@ -10,8 +10,7 @@ try{
   const p=await browser.newPage({reducedMotion:"reduce",viewport:{width,height:860}})
   p.setDefaultTimeout(5000)
   const errors=[]
-  let broken=[]
-  let resumeCatalog
+  let broken=[],catalogGate=null
   p.on('pageerror',err=>errors.push(err.message))
   await p.route('**/*',async route=>{
    const url=new URL(route.request().url())
@@ -19,7 +18,7 @@ try{
    const path=url.pathname
    if(path==='/api/login')return route.fulfill({json:{admin:true}})
    if(path==='/api/catalog'){
-    if(url.origin===new URL(p.url()).origin&&p.url().includes('?slow'))await new Promise(done=>{resumeCatalog=done})
+    if(catalogGate)await catalogGate
     return route.fulfill({json:[{id:123,code:'abcdefghijk',title:'Orion · Tập 1',channel:'Demo',genre:'Anime',lang:'Engsub',published:'2024-01-01'}]})
    }
    if(path==='/api/movies'&&url.searchParams.has('check')){
@@ -31,8 +30,7 @@ try{
     if(params.has('facets'))return route.fulfill({json:{genres:['Hành động'],countries:['Mỹ'],years:['2021']}})
     if(params.has('ids'))return route.fulfill({json:{rows:params.get('ids').split(',').map(id=>id==='1000103'?{...fixture(3),family:null}:fixture(Number(id)-1000100))}})
     if(params.has('familyOf')||params.has('ids'))return route.fulfill({json:{rows:[fixture(1),fixture(2),{...fixture(4),part:null,unresolved:"vs"}]}})
-    if(params.get('q')==='orion')return route.fulfill({json:{rows:[]}})
-    if(params.get('q')==='empty')return route.fulfill({json:{rows:[]}})
+    if(['empty','orion'].includes(params.get('q')))return route.fulfill({json:{rows:[]}})
     return route.fulfill({json:{rows:params.has('spotlight')?[]:[fixture(1)]}})
    }
    if(path==='/api/movies'&&url.searchParams.get('id')==='1000103')return route.fulfill({json:{items:Array.from({length:130},(_,n)=>({name:'Tập '+(n+1),url:'about:blank'})),provider:'Fixture'}})
@@ -162,9 +160,10 @@ try{
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.times)[-1000103].episode),70)
   await p.waitForSelector('.related .card')
   assert.ok(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth))
+  let releaseCatalog
+  catalogGate=new Promise(resolve=>{releaseCatalog=resolve})
   await p.goto('https://fixture.test/?slow#/tim?loai=Anime&q=orion')
-  await p.waitForSelector('#pager[aria-busy=false]:text("Đang tải")')
-  resumeCatalog()
+  try{await p.waitForSelector('#pager[aria-busy="false"]:text("Đang tải")')}finally{releaseCatalog();catalogGate=null}
   await p.waitForSelector('#extra .result-row:has-text("Orion")')
   assert.equal(await p.inputValue('input[type=search]'),'orion')
   await p.goto('https://fixture.test/')

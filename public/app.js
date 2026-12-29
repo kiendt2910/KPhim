@@ -134,9 +134,13 @@ function picker(i){
  if(i<9||isClassic(i))return ''
  return '<h3>Chọn tập</h3><div class="episodes">'+episodes(i).map(n=>'<button '+(i===n?'class="selected" ':'')+'onclick="choose('+n+')">'+ep(n)+'</button>').join('')+'</div>'
 }
+function detailActions(i,pending=false){
+ const label=pending?'Đang tải...':times[i]?.t?'Xem tiếp':'Xem ngay'
+ return '<div class="detail-actions"><button id="detailPlay" type="button" '+(pending?'disabled':'onclick="play('+i+')"')+'><span aria-hidden="true">▶</span><span>'+label+'</span></button>'+favorite(i)+'</div>'
+}
 function info(i){
  const [id,name,y,m,g,,desc]=films[i]
- return `<div class="meta">${y} · ${m?m+" phút":episodes(i).length+" tập có sẵn"} · ${g} <b>${subtitle(i)}</b></div><p>${desc}</p><div class="actions"><button onclick="play(${i})"><svg width="18" height="20" viewBox="0 0 18 20"><path fill="currentColor" d="M1 1L17 10 1 19Z"/></svg>${times[i]?.t?'Xem tiếp':'Xem ngay'}</button><button onclick="saveFilm(${i})"><span style="font-size:24px">${saved.includes(i)?'✓':'＋'}</span>Danh sách của tôi</button></div>`
+ return `<div class="meta">${y} · ${m?m+" phút":episodes(i).length+" tập có sẵn"} · ${g} <b>${subtitle(i)}</b></div>${detailActions(i)}<p>${desc}</p>`
 }
 function saveFilm(i){
  saved=saved.includes(i)?saved.filter(n=>n!==i):[i,...saved]
@@ -156,8 +160,8 @@ function displayGenres(i){
 }
 function format(i){return i>=0&&i<9?'Phim ngắn':films[i][4]}
 function favorite(i){
- const on=saved.includes(i)
- return '<button id="favorite" aria-pressed="'+on+'" onclick="saveFilm('+i+')">'+(on?'✓ Đã lưu':'+ Danh sách của tôi')+'</button>'
+ const on=saved.includes(i),label=on?'Bỏ khỏi danh sách':'Thêm vào danh sách'
+ return '<button id="favorite" type="button" aria-pressed="'+on+'" aria-label="'+label+'" title="'+label+'" onclick="saveFilm('+i+')">'+(on?'✓':'+')+'</button>'
 }
 const ratingCache=new Map()
 let ratingObserver
@@ -712,12 +716,33 @@ function relatedTitles(i){
   })
  return row('Có thể bạn thích',list.slice(0,8),'related')
 }
+function setDetailPlay(label,action){
+ const button=$('#detailPlay')
+ if(!button)return
+ button.lastElementChild.textContent=label
+ button.disabled=!action
+ button.onclick=action||null
+}
+function enableDetailPlay(i){
+ const items=sources.get(i)?.items||[],last=times[i];
+ const first=items.findIndex(item=>item.url);
+ if(first<0){setDetailPlay('Chưa có nguồn');return}
+ if(last){
+  const n=last.name?items.findIndex(item=>String(item.name)===last.name):last.episode
+  if(items[n]?.url){
+   const label='Xem tiếp'+(items.length>1?' · '+String(items[n].name):'')
+   setDetailPlay(label,()=>stream(i));return
+  }
+  setDetailPlay('Chọn tập',()=>{$('#choices')?.scrollIntoView({block:'start'});$('#choices button')?.focus({preventScroll:true})});return
+ }
+ setDetailPlay('Xem ngay',()=>stream(i,first))
+}
 async function movieDetails(i,startNow=false,tap){
  sourceCheck?.abort()
  markOpen(i,startNow?tap??times[i]?.episode??0:null)
  const version=++detailVersion
  const [img,name,year,progress,type,,desc,,,tags]=films[i]
- box.innerHTML=`<img src="${img}" alt=""><div><h2>${name}</h2><div class="meta">${year} · ${type} · ${progress}<b>Vietsub</b></div><div class="tags">${displayGenres(i).map(g=>'<span>'+g+'</span>').join('')||'Chưa có thể loại'}</div><div id="parts"></div><div class="save-row">${favorite(i)}</div><p>${tags}</p><p id="show-info" hidden></p><p id="synopsis">${desc}</p><div id="choices">Đang tải danh sách tập…</div><div id="related">${relatedTitles(i)}</div></div>`
+ box.innerHTML=`<img src="${img}" alt=""><div><h2>${name}</h2><div class="meta">${year} · ${type} · ${progress}<b>Vietsub</b></div>${detailActions(i,true)}<div class="tags">${displayGenres(i).map(g=>'<span>'+g+'</span>').join('')||'Chưa có thể loại'}</div><p>${tags}</p><p id="show-info" hidden></p><p id="synopsis">${desc}</p><div id="parts"></div><div id="choices">Đang tải danh sách tập…</div><div id="related">${relatedTitles(i)}</div></div>`
  modal.showModal()
  modal.scrollTop=0
  showParts(i,version)
@@ -728,6 +753,7 @@ async function movieDetails(i,startNow=false,tap){
    const data=await r.json()
    if(!data.items?.length){
    if(version===detailVersion&&current===i&&$('#choices')){
+    setDetailPlay('Chưa có nguồn')
     $('#synopsis').textContent=data.description||''
     $('#choices').innerHTML='<p>Chưa có nguồn Vietsub cho phép phát tại đây.</p><button onclick="details('+i+')">Kiểm tra lại</button>'
    }
@@ -737,11 +763,12 @@ async function movieDetails(i,startNow=false,tap){
    sources.set(i,data)
   }
   if(version!==detailVersion||current!==i||!modal.open||!$('#choices'))return
+  enableDetailPlay(i)
   if(!startNow)showInfo(i,sources.get(i).imdb)
   if(startNow){stream(i,tap);return}
   if(!desc)$('#synopsis').textContent=[sources.get(i).quality,sources.get(i).duration,sources.get(i).description].filter(Boolean).join(' · ')
-  $('#choices').innerHTML=`<div class="actions"><button onclick="stream(${i})">${times[i]?'Mở lại tập đã xem':'Xem ngay'}</button></div>`+(sources.get(i).items.length>1?'<h3>Chọn tập</h3>'+episodeButtons(i):'')
- }catch{if(version===detailVersion&&current===i&&$('#choices'))$('#choices').innerHTML='Nguồn Vietsub tạm thời chưa có tập phát được. <button onclick="details('+i+')">Thử lại</button>'}
+  $('#choices').innerHTML=(sources.get(i).items.length>1||times[i]?'<h3>Chọn tập</h3>'+episodeButtons(i):'')
+ }catch{if(version===detailVersion&&current===i&&$('#choices')){setDetailPlay('Thử lại',()=>details(i));$('#choices').innerHTML='Nguồn Vietsub tạm thời chưa có tập phát được. <button onclick="details('+i+')">Thử lại</button>'}}
 }
 // Count only the first player opening (iframe playback cannot be verified) of a catalog title in a browser/day.
 function recordPlayerOpen(i){

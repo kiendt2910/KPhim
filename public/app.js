@@ -28,6 +28,7 @@ const labels=new Map(),families=new Map()
 let detailVersion=0
 let popularityEnabled=false
 const hotIds=[]
+const animeIds=[]
 const highlights=[],features=new Map(),posters=new Map(),movies=[],sources=new Map(),homeIds=[],unconfirmed=new Set()
 let searchTimer,searchRequest
 const facets={genre:'',country:'',year:''}
@@ -40,7 +41,7 @@ function sortChoices(){
  const choices={new:'Năm phim mới → cũ',old:'Năm phim cũ → mới'}
  if([1,4].includes(page))choices.relevance=page===4?'Phù hợp nhất':'Đề xuất'
  if([2,3].includes(page))choices.recent=page===3?'Vừa xem':'Mới lưu'
- if([1,4].includes(page)&&!['Anime','Phim ngắn'].includes(filter))
+ if([1,4].includes(page)&&filter!=='Phim ngắn')
   Object.assign(choices,{updated:'Cập nhật mới → cũ',earliest:'Cập nhật cũ → mới',week:'Lượt mở · 7 ngày'})
  if(page===3)choices.first='Xem lâu nhất trước'
  if(page===2)choices.first='Lưu lâu nhất trước'
@@ -230,13 +231,14 @@ function render(){
   const kind=b.dataset.kind
   const target=Number(b.dataset.page??[...b.parentNode.children].indexOf(b))
   const mobile=!!b.closest('.mobile-nav')
-  const active=(target===page||(mobile&&target===1&&page===4))&&(mobile||page!==1||(kind?filter===kind:!['Phim bộ','Phim lẻ'].includes(filter)))
+  const active=(target===page||(mobile&&target===1&&page===4))&&(page!==1||(kind?filter===kind:!(mobile?['Anime']:['Phim bộ','Phim lẻ','Anime']).includes(filter)))
   b.classList.toggle('active',active)
   if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
   b.onclick=()=>go(Number(b.dataset.page??[...b.parentNode.children].indexOf(b)),kind)
  })
  if(page){
  main.innerHTML=`<div class="page"><h2>${['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim','Engsub'][page]}</h2>${[1,4,5].includes(page)?'<input type="search" aria-label="Tên phim hoặc thể loại" placeholder="'+(page===5?'Tìm phim có phụ đề tiếng Anh…':'Tên phim, bộ sưu tập, diễn viên…')+'">':''}${(page===1||page===4)?'<div class="filters">'+["Tất cả","Phim lẻ","Phim bộ","Anime","Hoạt hình","TV Shows","Phim ngắn"].map(f=>'<button class="'+(filter===f?"selected":"")+'">'+f+'</button>').join("")+"</div>"+facetControls():""}<div id="results"></div></div>`
+ if(page===1&&filter==='Anime')$('.page h2').textContent='Anime'
  $('.page h2').insertAdjacentHTML('afterend',sortControl())
  $('#sort').onchange=e=>{sortMode=e.target.value;fill()}
  document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filter=b.textContent;render()})
@@ -257,7 +259,7 @@ function render(){
   return
  }
  if(page===4||page===1){
-  const localOnly=['Phim ngắn','Anime'].includes(filter)
+  const localOnly=filter==='Phim ngắn'
   if(late===true){
    const extra=$('#extra'),pager=$('#pager')
    extra.innerHTML=ids.length?cards(ids,true):''
@@ -268,7 +270,7 @@ function render(){
   searchRequest?.abort()
   clearTimeout(searchTimer)
   $('#results').innerHTML='<div id="matches"></div><div id="extra"'+(localOnly?'':' hidden')+'>'+(ids.length?cards(ids,true):'')+'</div><div id="pager" aria-live="polite"></div>'
-  if(localOnly&&!ids.length)$('#pager').textContent=catalogPending&&filter==='Anime'?'Đang tải phim…':'Không tìm thấy phim phù hợp.'; if(!localOnly){
+  if(localOnly&&!ids.length)$('#pager').textContent='Không tìm thấy phim phù hợp.'; if(!localOnly){
    $('#pager').textContent='Đang tìm phim…'
    searchTimer=setTimeout(()=>browse(0),page===4?300:0)
   }
@@ -298,7 +300,7 @@ function render(){
  row('Phim lẻ Vietsub',list('Phim lẻ'))+
  row('Hoạt hình',list('Hoạt hình'))+
  row('TV Shows',list('TV Shows'))+
- row('Anime Vietsub',shows.filter(i=>films[i][4]==='Anime'&&films[i][11]==='Vietsub'))+
+ row('Anime Vietsub',[...animeIds,...shows.filter(i=>films[i][4]==='Anime'&&films[i][11]==='Vietsub')])+
  row('Phim bộ trên YouTube',shows.filter(i=>films[i][4]==='Phim bộ'&&films[i][11]!=='Engsub'))+
  row('Phim ngắn',all.filter(i=>i!==selected))
  $('#sort').onchange=e=>{sortMode=e.target.value;syncAddress();render();$('#sort').focus({preventScroll:true})}
@@ -493,6 +495,7 @@ async function loadMovies(){
   const result=await fetchLibrary({kind,sort:'new'})
   homeIds.push(...registerMovies(result.rows).slice(0,20))
  })
+ tasks.push(fetchLibrary({kind:'Anime',sort:'new'}).then(({rows})=>animeIds.push(...registerMovies(rows.slice(0,20)))))
  tasks.push(fetchLibrary({spotlight:1}).then(({rows,trackingEnabled})=>{
   popularityEnabled=trackingEnabled===true
   hotIds.splice(0,hotIds.length,...registerMovies(rows.filter(r=>r.trend>0).sort((a,b)=>a.trend-b.trend)))
@@ -680,7 +683,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  const item=items[n]
  const options=orderedSources(item.options||[{provider:sources.get(i).provider,url:item.url}])
  const selected=options[choice]||options[0]
- if(choice===undefined&&!confirmed){
+ if(choice===undefined&&!confirmed&&selected.provider!=='VSMOV'){
   const key=positionKey(i,item.name)
   if(askResume(films[i][1]+' · '+item.name,savedPosition(key),!selected.hls&&!canStartAt(selected),restart=>{
    if(restart)savePosition(key,{time:0})
@@ -706,7 +709,9 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   notice.textContent='Không còn nguồn khác cho tập này. Hãy thử lại sau.'
  }
  frame.onerror=fail
+ const retry=options.findIndex(o=>o.hls||canStartAt(o))
  mountPlayback({id:i,item,selected,frame,signal:controller.signal,
+  retrySource:retry<0?null:()=>stream(i,n,retry),
   onDirectError:options.some(o=>o.url!==selected.url&&!failed.has(o.url))?fail:null,onEmbed(src){
   frame.src=src
   if(options.length<2)return

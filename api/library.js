@@ -61,6 +61,8 @@ export default async function handler(req,res){
   }
   const single=parts||selected.length
   const filters=sql`(${type}='' or m.data->>'kind'=${type})
+   ${kind==='Anime'?sql`and m.playable and 'Nhật Bản'=any(string_to_array(m.data->>'country',', '))
+    and (m.data->>'kind'='Hoạt hình' or c.genres @> array['Hoạt hình']::text[])`:sql``}
    and (${genre}='' or c.genres @> array[${genre}]::text[])
    and (${country}='' or string_to_array(m.data->>'country',', ') @> array[${country}]::text[])
    and (${year}='' or m.data->>'year'=${year})`

@@ -43,13 +43,32 @@ try{
  const frame=p.locator('article iframe')
  const info=p.locator('.position-info')
  console.log('VodPhim',await info.innerText())
- const clock=p.frameLocator('article iframe').getByText(/04:2[7-9] \/|04:3\d \//).first()
- try{await clock.waitFor({state:'attached',timeout:18000});console.log('Vod clock',await clock.textContent())}
- catch{console.log('Vod clock unconfirmed')}
+ const vod=p.frameLocator('article iframe').locator('video').first()
+ let verified=false
+ try{
+  await vod.waitFor({state:'attached',timeout:30000})
+  const clock=await vod.evaluate(v=>new Promise(done=>{
+   const start=Date.now()
+   const timer=setInterval(()=>{
+    if((v.readyState>=2&&!v.seeking&&v.currentTime>=266)||Date.now()-start>35000){
+     clearInterval(timer)
+     done({time:v.currentTime,duration:v.duration,ready:v.readyState,seeking:v.seeking})
+    }
+   },100)
+  }))
+  verified=clock.ready>=2&&!clock.seeking&&Math.abs(clock.time-267)<2
+  console.log('Vod clock',clock,'verified',verified)
+ }catch(e){console.log('Vod clock unconfirmed',e.message.slice(0,140))}
  console.log('Vod time parameter',new URL(await frame.getAttribute('src')).searchParams.get('t'))
  release()
  await active('VSMOV')
  console.log('VSMOV',await info.innerText(),probes)
+ const proceed=p.getByRole('button',{name:'Mở VSMOV và tua thủ công'})
+ if(await proceed.count()){
+  assert.equal(await frame.getAttribute('src'),null)
+  console.log('VSMOV protected from starting at 0')
+  await proceed.click()
+ }
  const vs=p.frameLocator('article iframe').locator('video').first()
  await vs.waitFor({state:'attached'})
  await vs.evaluate(v=>v.readyState?true:new Promise(done=>{
@@ -59,4 +78,5 @@ try{
  console.log('VSMOV title',await p.frameLocator('article iframe').locator('title').first().textContent({timeout:3000}).catch(()=>null))
  console.log('VSMOV video',await vs.evaluate(v=>({time:v.currentTime,duration:v.duration,ready:v.readyState})))
  console.log('Active source',await p.locator('.providers [aria-pressed=true]').innerText())
+ assert.ok(verified,'VodPhim timestamp not verified')
 }finally{await browser.close()}

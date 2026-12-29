@@ -36,7 +36,7 @@ function loadHls(){
  })
  return loadingHls
 }
-function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed}){
+function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retrySource}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
  info.className='position-info'
@@ -65,13 +65,30 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed}){
   }
   onEmbed(src)
  }
+ const saved=savedPosition(key)
+ if(selected.provider==='VSMOV'&&Number.isFinite(saved?.time)&&saved.time>=1&&saved.time<86400&&(!saved.duration||saved.time<saved.duration-1)){
+  const panel=document.createElement('div')
+  panel.className='resume-choice'
+  panel.innerHTML='<h2>Đã lưu '+clockLabel(saved.time)+'</h2><p>VSMOV cần tua thủ công. Phim chưa tự phát để giữ vị trí của bạn.</p><div class="player-actions">'+
+   (retrySource?'<button>Thử lại nguồn hỗ trợ tua</button>':'')+'<button>Mở VSMOV và tua thủ công</button></div>'
+  frame.before(panel)
+  frame.hidden=true
+  if(retrySource)panel.querySelector('button').onclick=retrySource
+  panel.querySelector('button:last-child').onclick=()=>{
+   if(signal.aborted)return
+   panel.remove()
+   frame.hidden=false
+   embedded()
+  }
+  panel.querySelector('button').focus()
+  return
+ }
  if(!selected.hls)return embedded()
  const video=document.createElement('video')
  video.controls=true;video.playsInline=true;video.autoplay=true;video.preload='auto'
  video.setAttribute('aria-label','Trình phát KPhim')
  frame.replaceWith(video)
  let hls,disposed=false,ready=false,lastWrite=0
- const saved=savedPosition(key)
  function remember(force=false){
   if(!ready||video.seeking||!Number.isFinite(video.duration)||!video.currentTime)return
   if(!force&&Date.now()-lastWrite<1000)return

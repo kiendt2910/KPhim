@@ -807,7 +807,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   notice.after(recovery)
  }
  const retry=options.findIndex(o=>o.hls||canStartAt(o))
- mountPlayback({id:i,item,selected,frame,signal:controller.signal,
+ mountPlayback({id:i,data:sources.get(i),item,selected,frame,signal:controller.signal,
   retrySource:retry<0?null:()=>stream(i,n,retry),
   onDirectError:options.some(o=>o.url!==selected.url&&!failed.has(o.url))?fail:null,onEmbed(src){
   frame.src=src

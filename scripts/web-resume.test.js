@@ -23,6 +23,12 @@ try{
     path:'node_modules/.kphim-hls'+file,headers:{'access-control-allow-origin':'*'},
     contentType:file.endsWith('.ts')?'video/mp2t':'application/vnd.apple.mpegurl'})
    if(['playembed.vip','v8.streamvsmov.com'].includes(u.hostname))return r.fulfill({contentType:'text/html',body:'<p>Fixture</p>'})
+   if(u.hostname==='opensubtitles-v3.strem.io'){
+    const episode=Number(file.match(/:(\d+)\.json$/)?.[1])
+    const subtitles=['eng','vie'].filter(l=>episode!==2||l==='eng').map(lang=>({lang,season:2,episode,url:'https://subs5.strem.io/en/download/'+lang+episode}))
+    return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{subtitles}})
+   }
+   if(u.hostname==='subs5.strem.io')return r.fulfill({headers:{'access-control-allow-origin':'*'},body:'1\n00:00:02,000 --> 00:00:12,000\n'+file.split('/').pop()})
    if(u.hostname==='v3-cinemeta.strem.io')return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{meta:{id:'tt0168366',type:'series',imdbRating:'7.6'}}})
    if(u.hostname!=='fixture.test')return r.abort()
    if(file==='/api/login')return r.fulfill({json:width===390?{id:35,username:'member_example'}:{admin:true}})
@@ -32,7 +38,7 @@ try{
     const state=broken&&(movie||provider==='VodPhim')?'failed':provider==='VodPhim'?'unknown':'available'
     return r.fulfill({json:{state}})
    }
-   if(file==='/api/movies')return r.fulfill({json:{items:(movie?[1]:[1,2]).map(n=>({name:movie?'Full':'Tập '+n,url:'about:blank',options:[
+   if(file==='/api/movies')return r.fulfill({json:{imdb:'tt1234567',media:movie?'movie':'tv',season:2,items:(movie?[1]:[1,2]).map(n=>({name:movie?'Full':'Tập '+n,url:'about:blank',options:[
     {provider:'VSMOV',url:'https://v8.streamvsmov.com/video/demo'},
     ...movie?[]:[{provider:'Two',url:'about:blank#2',hls:'https://media.test/test.m3u8?b'}],
     {provider:'VodPhim',url:'https://playembed.vip/player/demo/sub'},
@@ -48,7 +54,7 @@ try{
    ]}})
    if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
    if(file==='/api/catalog')return r.fulfill({json:[]})
-   if(['/','/app.js','/resume.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js','/classics.js'].includes(file))
+   if(['/','/app.js','/resume.js','/subtitles.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js','/classics.js'].includes(file))
     return r.fulfill({path:'public'+(file==='/'?'/index.html':file)})
    return r.abort()
   })
@@ -94,6 +100,26 @@ try{
    return Math.abs(v.currentTime-t)<1
   },t)
   await check(0)
+  const panel=p.locator('.caption-panel')
+  const cues=()=>p.locator('article video').evaluate(v=>Array.from(v.textTracks[0]?.cues||[],c=>[c.startTime,c.text]))
+  await panel.locator('summary').click()
+  const mode=panel.getByLabel('Chế độ phụ đề')
+  await mode.selectOption('dual')
+  await panel.getByText(/Đang hiển thị Anh \+ Việt/).waitFor()
+  assert.deepEqual(await cues(),[[2,'eng1\nvie1']])
+  const delay=panel.getByLabel('Độ lệch Việt')
+  await delay.fill('1.5')
+  await delay.press('Tab')
+  assert.deepEqual((await cues()).slice(0,2),[[2,'eng1'],[3.5,'eng1\nvie1']])
+  await panel.getByLabel('Tệp phụ đề Anh').setInputFiles({name:'test.vtt',mimeType:'text/vtt',buffer:Buffer.from('WEBVTT\n\n00:02.000 --> 00:12.000\nLocal')})
+  await p.waitForFunction(()=>document.querySelector('article video').textTracks[0].cues[0]?.text==='Local')
+  await mode.selectOption('vie')
+  assert.deepEqual(await cues(),[[3.5,'vie1']])
+  await mode.selectOption('off')
+  assert.deepEqual(await cues(),[])
+  await mode.selectOption('dual')
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  await panel.locator('summary').click()
   const menu=p.locator('.playback-tools select')
   assert.equal(await menu.locator('option').count(),3)
   await menu.selectOption('1')
@@ -109,6 +135,8 @@ try{
   if(width===1440){
    await p.keyboard.press('f')
    await p.waitForFunction(()=>document.fullscreenElement?.tagName==='VIDEO')
+   assert.equal(await p.locator('article video').evaluate(v=>v.textTracks[0].mode),'showing')
+   assert.ok((await cues()).some(([,text])=>text==='Local\nvie1'))
    await p.keyboard.press('f')
    await p.waitForFunction(()=>!document.fullscreenElement)
   }
@@ -118,6 +146,10 @@ try{
   await check(71.25)
   await p.click('button:text("Tập sau")')
   await check(0)
+  await panel.locator('summary').click()
+  await panel.getByText(/Thiếu phụ đề Việt/).waitFor()
+  assert.deepEqual(await cues(),[[2,'eng2']])
+  assert.equal(await delay.inputValue(),'0')
   await p.click('button:text("Tập trước")')
   await p.click('.resume-choice button:text("Xem tiếp")')
   await check(71.25)

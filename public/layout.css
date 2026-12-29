@@ -227,3 +227,20 @@ article :is(video,iframe):fullscreen{width:100vw;height:100vh;max-height:none;ob
 .site-notice strong{color:#f1f3f7}
 .site-notice+main{padding-top:16px}
 @media(max-width:700px){.site-notice{padding-top:76px;font-size:13px;gap:8px}.site-notice+main{padding-top:12px}}
+
+.caption-panel{margin:10px 0 18px;background:#1e2028;border:1px solid #ffffff20;border-radius:12px;padding:0 14px;color:#f4f6fa;font-size:14px}
+.caption-panel summary{line-height:1.5;padding:13px 0;cursor:pointer;font-weight:600}
+.caption-panel :is(button,select,input[type=number]),.sub-file{font:inherit;color:white;max-width:100%;padding:9px 10px;min-height:44px;border:1px solid #ffffff30;background:#303440;border-radius:8px}
+.caption-panel select{cursor:pointer}
+.caption-panel small{display:block;line-height:1.55;color:#c7cbd4;margin:12px 0}
+.caption-panel [hidden]{display:none!important}
+.caption-langs>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.caption-langs strong{width:36px}
+.caption-langs select{flex:1 1 160px;min-width:0;width:100%}
+.sub-offset input{width:92px}
+.sub-file{display:inline-flex;align-items:center;position:relative;overflow:hidden;cursor:pointer}
+.sub-file input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.sub-file:focus-within{outline:2px solid white}
+.caption-panel p{font-size:14px;line-height:1.5;margin:10px 0}
+article video::cue{color:white;background-color:rgba(0,0,0,.78)}
+@media(max-width:600px){.caption-panel{padding:0 10px}.caption-langs>div{gap:8px}.caption-panel select,.caption-panel input{font-size:16px}.caption-langs select{flex-basis:calc(100% - 50px)}}

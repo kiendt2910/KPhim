@@ -36,7 +36,7 @@ function loadHls(){
  })
  return loadingHls
 }
-function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retrySource}){
+function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed,retrySource}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
  info.className='position-info'
@@ -93,6 +93,7 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
  tools.innerHTML='<button type="button">Toàn màn hình (F)</button><span>K / Space · Phát hoặc dừng &nbsp; J / L · Tua 10 giây &nbsp; ← / → · Tua 5 giây &nbsp; M · Tắt tiếng</span>'
  tools.querySelector('button').onclick=()=>toggleMovieScreen(video)
  info.before(tools)
+ const clearSubs=window.KPhimSubs?.mount(video,tools,data,item,key)
  let hls,disposed=false,ready=false,lastWrite=0
  function remember(force=false){
   if(!ready||video.seeking||!Number.isFinite(video.duration)||!video.currentTime)return
@@ -102,6 +103,7 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
  }
  function dispose(){
   if(disposed)return
+  clearSubs?.()
   tools.remove()
   report?.remove()
   remember(true);disposed=true;ready=false

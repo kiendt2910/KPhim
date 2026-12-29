@@ -26,6 +26,7 @@ const all=Array.from({length:9},(_,i)=>i),historyIds=()=>[...movies,...remote,..
 let filter='Tất cả',remote=[],shows=[],groups=new Map()
 const labels=new Map(),families=new Map()
 let detailVersion=0
+let spotlightPending=true
 let popularityEnabled=false
 const hotIds=[]
 const animeIds=[],koreaIds=[],japanIds=[],cartoonIds=[]
@@ -236,12 +237,14 @@ function slide(b,n){
  r.scrollBy({left:n*distance,behavior:'instant'})
 }
 function cycleHero(direction){
- const count=Math.min(highlights.length||4,5)
+ const count=highlights.length
+ if(count<2)return
  featureAt((hero+direction+count)%count,true)
  $('.hero [data-direction="'+direction+'"]')?.focus({preventScroll:true})
 }
 function warmHero(){
- const ids=highlights.length?highlights.slice(0,5):[0,1,2,3]
+ const ids=highlights.slice(0,5)
+ if(ids.length<2)return
  if(navigator.connection?.saveData)return
  for(const direction of [-1,1]){
   const img=new Image()
@@ -255,8 +258,8 @@ function startHeroTimer(){
  if(page||matchMedia('(prefers-reduced-motion: reduce)').matches)return
  heroTimer=setInterval(()=>{
   const el=$('.hero')
-  if(page||!el||modal.open||document.hidden||heroTouch||el.contains(document.activeElement)||(matchMedia('(hover: hover)').matches&&el.matches(':hover')))return
-  const picks=(highlights.length?highlights:[0,1,2,3]).slice(0,5)
+  if(page||!el||modal.open||document.hidden||heroTouch||el.querySelector(':focus-visible'))return
+  const picks=highlights.slice(0,5)
   if(picks.length>1)featureAt((hero+1)%picks.length,true)
  },5000)
 }
@@ -269,7 +272,7 @@ main.addEventListener('touchend',e=>{
  if(!start||!e.changedTouches.length||page)return
  const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y
  if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.5)return
- const n=(highlights.length?highlights:[0,1,2,3]).slice(0,5).length
+ const n=highlights.length
  if(n>1)featureAt((hero+(dx<0?1:-1)+n)%n,true)
 },{passive:true})
 main.addEventListener('touchcancel',()=>{heroTouch=null},{passive:true})
@@ -336,7 +339,7 @@ function render(){
  if([1,4,5].includes(page)){refreshCatalog=()=>fill(true);if(page!==5)mountFacets(fill);const input=$('input');input.value=query;input.oninput=()=>{query=input.value;fill()};if(page===4&&!modal.open)input.focus()}
  fill();return
  }
- const picks=highlights.length?highlights:[0,1,2,3]
+ const picks=highlights.slice(0,5)
  const selected=picks[hero%picks.length]
  const watched=historyIds().slice(0,20)
  const savedIds=saved.filter(i=>films[i]).slice(0,20)
@@ -344,7 +347,7 @@ function render(){
  const excluded=new Set([...watched,...savedIds,...highlights,...hotIds,...related])
  const list=g=>homeIds.filter(i=>films[i][4]===g&&!excluded.has(i))
  const positions=new Map([...main.querySelectorAll('section')].map(s=>[s.querySelector('h2')?.textContent,s.querySelector('.rail')?.scrollLeft]))
- main.innerHTML=banner(selected,picks)+
+ main.innerHTML=(picks.length?banner(selected,picks):spotlightPlaceholder())+
  row('Đang thịnh hành · Cinemeta',hotIds,'trending-shelf')+
  row('Tiếp tục xem',watched,'resume-shelf')+
  sortControl()+
@@ -571,6 +574,22 @@ async function browse(offset){
   }
  }
 }
+async function loadSpotlight(){
+ if(!spotlightPending){spotlightPending=true;if(!page&&!modal.open)render()}
+ try{
+  const {rows,trackingEnabled}=await fetchLibrary({spotlight:1})
+  popularityEnabled=trackingEnabled===true
+  hotIds.splice(0,hotIds.length,...registerMovies(rows.filter(r=>r.trend>0).sort((a,b)=>a.trend-b.trend)))
+  const picks=chooseSpotlight(rows)
+  features.clear()
+  for(const r of picks)features.set(-r.id,{...r.data,reason:r.reason})
+  highlights.splice(0,highlights.length,...registerMovies(picks));hero=0
+ }catch{console.warn('Spotlight unavailable')}
+ finally{spotlightPending=false;if(!page&&!modal.open)render()}
+}
+function spotlightPlaceholder(){
+ return '<div class="hero hero-placeholder" aria-busy="'+spotlightPending+'"><div class="copy"><small>KPHIM</small><h1>'+ (spotlightPending?'Đang tải phim nổi bật':'Chưa tải được phim nổi bật')+'</h1>'+ (spotlightPending?'':'<div class="actions"><button onclick="loadSpotlight()">Thử lại</button></div>')+'</div></div>'
+}
 async function loadMovies(){
  const persisted=[...new Set([...saved,...Object.keys(times).map(Number)])].filter(i=>i<0).map(i=>-i)
  const tasks=['Phim lẻ','Phim bộ','TV Shows'].map(async kind=>{
@@ -580,13 +599,7 @@ async function loadMovies(){
  for(const [params,ids] of [[{kind:'Anime'},animeIds],[{kind:'Cartoon'},cartoonIds],[{country:'Hàn Quốc'},koreaIds],[{country:'Nhật Bản'},japanIds]]){
   tasks.push(fetchLibrary({...params,sort:'new'}).then(({rows})=>ids.push(...registerMovies(rows.slice(0,20)))))
  }
- tasks.push(fetchLibrary({spotlight:1}).then(({rows,trackingEnabled})=>{
-  popularityEnabled=trackingEnabled===true
-  hotIds.splice(0,hotIds.length,...registerMovies(rows.filter(r=>r.trend>0).sort((a,b)=>a.trend-b.trend)))
-  const picks=chooseSpotlight(rows)
-  for(const r of picks)features.set(-r.id,{...r.data,reason:r.reason})
-  highlights.splice(0,highlights.length,...registerMovies(picks));hero=0
- }))
+ tasks.push(loadSpotlight())
  if(persisted.some(id=>id<1000000))tasks.push(fetch('/api/movies').then(r=>r.json()).then(registerMovies))
  const more=persisted.filter(id=>id>=1000000)
  for(let i=0;i<more.length;i+=100)tasks.push(fetchLibrary({ids:more.slice(i,i+100)}).then(r=>registerMovies(r.rows)))
@@ -837,8 +850,9 @@ async function openAddress(){
 }
 if(opened)openAddress()
 function featureAt(n,automatic=false){
+ const picks=highlights.slice(0,5)
+ if(!picks[n]||!$('.hero'))return
  hero=n
- const picks=highlights.length?highlights:[0,1,2,3]
  $('.hero').outerHTML=banner(picks[n],picks)
  warmHero()
  if(!automatic)$('.dots .on')?.focus({preventScroll:true})
@@ -854,9 +868,9 @@ function banner(i,picks){
  const genres=d?.genre?escapeText(d.genre.split(' · ').slice(0,2).join(' · ')):g
  const length=d?escapeText(String(d.duration||m)):m+' phút'
  const featured=picks.slice(0,5)
- const bannerLabel=d?.reason==='trending'?'ĐANG THỊNH HÀNH · CINEMETA':d?.reason==='recent'?'CẬP NHẬT GẦN ĐÂY':'PHIM NỔI BẬT'
+ const bannerLabel=d?.reason==='weekly'?'XEM NHIỀU TRONG TUẦN':d?.reason==='trending'?'ĐANG THỊNH HÀNH · CINEMETA':d?.reason==='recent'?'CẬP NHẬT GẦN ĐÂY':'PHIM NỔI BẬT'
  return `<div class="hero" style="--art:url('${thumb(i)}')">
- <div class="hero-controls"><button aria-label="Phim nổi bật trước" data-direction="-1" onclick="cycleHero(-1)">‹</button><button aria-label="Phim nổi bật sau" data-direction="1" onclick="cycleHero(1)">›</button></div>
+ ${featured.length>1?"<div class=\"hero-controls\"><button aria-label=\"Phim nổi bật trước\" data-direction=\"-1\" onclick=\"cycleHero(-1)\">‹</button><button aria-label=\"Phim nổi bật sau\" data-direction=\"1\" onclick=\"cycleHero(1)\">›</button></div>":''}
  <div class="copy"><small><span>K</span> ${bannerLabel}</small>
  <h1 class="${dune?'dune':name.length>13?'long':''}">${heading}</h1>
  <div class="meta"><b>${i>0?'YouTube':'Vietsub'}</b>${y}<i></i>${length}<i></i>${genres}</div>

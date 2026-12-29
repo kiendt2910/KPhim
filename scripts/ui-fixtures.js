@@ -10,7 +10,7 @@ try{
   const p=await browser.newPage({reducedMotion:"reduce",viewport:{width,height:860}})
   p.setDefaultTimeout(5000)
   const errors=[]
-  let broken=[],catalogGate=null
+  let broken=[],catalogGate=null,spotlightGate=null,spotlightMode='ready'
   p.on('pageerror',err=>errors.push(err.message))
   await p.route('**/*',async route=>{
    const url=new URL(route.request().url())
@@ -27,6 +27,7 @@ try{
    }
    if(path==='/api/library'){
     const params=url.searchParams
+    if(params.has('spotlight')){if(spotlightGate)await spotlightGate;if(spotlightMode==='failed')return route.fulfill({status:503,json:{error:'offline'}});return route.fulfill({json:{rows:[1,2,3,4,5].map(n=>({id:2000000+n,playable:true,recent:true,modified:'2026-12-29',data:{name:'New film '+n+' with a very very long title designed to wrap inside the banner on a small phone',kind:'Fixture',year:2026,progress:'A very long progress label',genre:'Very long genre label',description:'A long description '.repeat(30)}}))}})}
     if(params.has('facets'))return route.fulfill({json:{genres:['Hành động'],countries:['Mỹ'],years:['2021']}})
     if(params.has('ids'))return route.fulfill({json:{rows:params.get('ids').split(',').map(id=>id==='1000103'?{...fixture(3),family:null}:fixture(Number(id)-1000100))}})
     if(params.has('familyOf')||params.has('ids'))return route.fulfill({json:{rows:[fixture(1),fixture(2),{...fixture(4),part:null,unresolved:"vs"}]}})
@@ -39,8 +40,15 @@ try{
    if(['/','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js','/classics.js','/fallback.svg'].includes(path))return route.fulfill({path:'public'+(path==='/'?'/index.html':path)})
    return route.abort()
   })
+  let releaseSpotlight;spotlightGate=new Promise(resolve=>releaseSpotlight=resolve)
   await p.goto('https://fixture.test/')
+  await p.waitForSelector('.hero-placeholder')
+  assert.doesNotMatch(await p.locator('.hero').innerText(),/Sintel/)
+  releaseSpotlight();spotlightGate=null
   await p.waitForSelector('.hero-controls')
+  assert.equal(await p.locator('.hero .actions button').count(),3)
+  assert.equal(await p.locator('.hero .dots button').count(),5)
+  assert.equal(await p.evaluate(()=>{const h=document.querySelector('.hero').getBoundingClientRect();return [...document.querySelectorAll('.hero .actions button,.hero-controls button,.hero .dots button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=h.left&&r.right<=h.right&&r.top>=h.top&&r.bottom<=h.bottom&&r.height>=44})}),true)
   await p.waitForSelector('.rail .card')
   const latency=await p.evaluate(()=>{
    const hero=()=>document.querySelector('.hero h1').textContent
@@ -170,6 +178,22 @@ try{
   await p.locator('.resume-shelf .card').first().click()
   await p.waitForSelector('article strong:text("Tập 71")')
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  // Banner survives an API outage, then recovers without a demo film.
+  spotlightMode='failed'
+  await p.goto('https://fixture.test/')
+  await p.waitForSelector('.hero-placeholder[aria-busy=false] button')
+  assert.doesNotMatch(await p.locator('.hero').innerText(),/Sintel/)
+  spotlightMode='ready'
+  await p.click('.hero-placeholder button')
+  await p.waitForSelector('.hero .actions button.save')
+  assert.equal(await p.locator('.hero .actions button').count(),3)
+  await p.emulateMedia({reducedMotion:'no-preference'})
+  await p.reload()
+  await p.waitForSelector('.hero .actions button.save')
+  const initial=await p.locator('.hero h1').innerText()
+  await p.mouse.move(width-20,110)
+  await p.waitForFunction(initial=>document.querySelector('.hero h1')?.textContent!==initial,initial,{timeout:8000})
+  assert.equal(await p.locator('.hero .actions button').count(),3)
   assert.deepEqual(errors,[])
   console.log(width,'PASS')
   await p.close()

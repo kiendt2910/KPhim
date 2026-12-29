@@ -264,3 +264,13 @@ article video::cue{color:white;background-color:rgba(0,0,0,.78)}
 .caption-panel .auto-sync{display:block;margin:12px 0;cursor:pointer}
 .auto-sync input{width:20px;height:20px;vertical-align:middle;accent-color:#70c5ff}
 .auto-sync output{display:block;line-height:1.5;color:#a7d9ff}
+
+/* Keep all banner controls inside the slide, including long film titles. */
+.hero{height:auto;min-height:clamp(320px,39vh,410px);padding-bottom:66px;--art:none}
+.hero .copy{min-width:0}
+.hero h1,.hero h1.long,.hero h1.dune{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.hero .copy p{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.hero .actions{flex-wrap:wrap}
+.hero .actions button{flex-shrink:0;white-space:nowrap}
+.hero-placeholder{background-image:none}
+@media(max-width:700px){.hero{min-height:290px;padding-bottom:60px}.hero .copy p{display:none}.hero .actions button:not(.save){padding-inline:9px}.hero .actions button.save{flex:0 0 44px}}

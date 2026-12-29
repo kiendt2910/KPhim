@@ -40,10 +40,10 @@ export default async function handler(req,res){
     jsonb_build_object('name',m.data->>'name','kind',m.data->>'kind','year',m.data->>'year',
      'image',m.data->>'image','poster',m.data->>'poster','progress',m.data->>'progress','country',m.data->>'country',
      'genre',m.data->>'genre','original',m.data->>'original','description',m.data->>'description','duration',m.data->>'duration') as data`
-   const [movies,series,recent]=await Promise.all([trendingIds('movie'),trendingIds('series'),sql`select ${fields} from movies m
+   const [movies,series,recent,weekly]=await Promise.all([trendingIds('movie'),trendingIds('series'),sql`select ${fields} from movies m
     left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
     where m.playable and m.data->>'adult' is null
-    order by m.modified desc,m.id limit 32`])
+    order by substring(m.data->>'year' from '^[0-9]{4}$') desc nulls last,m.modified desc,m.id limit 32`,sql`select ${fields},w.starts from (select movie_id,sum(starts) as starts from movie_view_daily where day between (now() at time zone 'Asia/Ho_Chi_Minh')::date-6 and (now() at time zone 'Asia/Ho_Chi_Minh')::date group by movie_id having sum(starts)>0) w join movies m on m.id=w.movie_id left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key where m.playable and m.data->>'adult' is null order by w.starts desc,m.modified desc,m.id limit 12`.catch(()=>[])])
    let trending=[]
    if(movies.length||series.length)try{
     const matches=await sql`select ${fields},m.data->>'imdb' as imdb,split_part(m.identity_key,':',2) as chart_type from movies m
@@ -55,8 +55,9 @@ export default async function handler(req,res){
     trending=interleaveCharts(matches,movies,series)
    }catch(e){console.warn('Chart unavailable',e.code)}
    const selected=new Map(recent.map(r=>[r.id,{...r,recent:true}]))
-   for(const r of trending)selected.set(r.id,r)
-   res.setHeader('Cache-Control',trending.length?'public, s-maxage=3600, stale-while-revalidate=1800':'public, s-maxage=60')
+   for(const r of trending)selected.set(r.id,{...selected.get(r.id),...r,recent:selected.has(r.id)})
+   for(const r of weekly)selected.set(r.id,{...r,...selected.get(r.id),starts:r.starts,recent:selected.get(r.id)?.recent===true})
+   res.setHeader('Cache-Control',trending.length?'public, s-maxage=300, stale-while-revalidate=60':'public, s-maxage=60')
    return res.json({rows:[...selected.values()],trackingEnabled:true})
   }
   const single=parts||selected.length

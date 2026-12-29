@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 const browser=await chromium.launch({channel:'chrome'})
 try{
  for(const width of [390,1440]){
-  const p=await browser.newPage({viewport:{width,height:860},isMobile:width===390,hasTouch:width===390})
+  const p=await browser.newPage({viewport:{width,height:860},isMobile:width===390,hasTouch:width===390,reducedMotion:"reduce"})
   p.setDefaultTimeout(9000)
   const errors=[]
   let movie=false,broken=false,missing=false
@@ -49,8 +49,8 @@ try{
     {id:1000022,data:{name:'Pokémon Movie',kind:'Phim lẻ'}}
    ]}})
    if(file==='/api/library'&&u.searchParams.has('spotlight'))return r.fulfill({json:{rows:[
-    {id:1000051,trend:2,data:{name:'Newer',year:2026,kind:'Phim bộ'}},
-    {id:1000052,trend:1,data:{name:'Popular',year:2020,kind:'Phim lẻ'}}
+    {id:1000051,trend:2,recent:true,data:{name:'Newer',year:2026,kind:'Phim bộ'}},
+    {id:1000052,trend:1,recent:false,data:{name:'Popular',year:2020,kind:'Phim lẻ'}}
    ]}})
    if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
    if(file==='/api/catalog')return r.fulfill({json:[]})
@@ -74,7 +74,7 @@ try{
   assert.equal(await p.locator('#accountPanel').isVisible(),false)
   for(const title of ['Phim Hàn Quốc','Phim Nhật Bản','Anime Vietsub','Cartoon · Hoạt hình quốc tế'])
    await p.getByRole('heading',{name:title,exact:true}).waitFor()
-  assert.equal(await p.locator('.hero h1').innerText(),'Popular')
+  assert.equal(await p.locator('.hero h1').innerText(),'Newer')
   assert.deepEqual(await p.locator('main section:first-of-type .card strong').allTextContents(),['Popular','Newer'])
   await p.getByRole('link',{name:'Xem tất cả Phim Hàn Quốc'}).click()
   await p.waitForSelector('#matches .card')

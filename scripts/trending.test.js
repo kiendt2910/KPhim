@@ -11,8 +11,8 @@ test('chart preserves upstream order, drops absent titles, wrong types and dupli
  assert.deepEqual(hot.map(r=>r.id),[2,4,5])
  const recent=row(7,'movie','d')
  const picks=globalThis.chooseSpotlight([recent,...hot.reverse()])
- assert.deepEqual(picks.map(r=>r.id),[2,4,5,7])
- assert.equal(picks[0].reason,'trending')
+ assert.deepEqual(picks.map(r=>r.id),[7,2,4,5])
+ assert.equal(picks[1].reason,'trending')
  assert.equal(globalThis.chooseSpotlight([recent])[0].reason,'recent')
 })
 test('one unavailable chart does not block the other',async t=>{
@@ -22,4 +22,12 @@ test('one unavailable chart does not block the other',async t=>{
  })
  assert.deepEqual(await trendingIds('series'),[])
  assert.deepEqual(await trendingIds('movie'),['tt1234567'])
+})
+
+test('recent entries lead, weekly views fill the remainder, unavailable and duplicates are excluded',()=>{
+ const row=(id,recent,starts,family)=>({id,recent,starts,family,data:{name:'Fixture '+id},modified:'2026-12-29',playable:true})
+ const picks=globalThis.chooseSpotlight([row(1,true,0),row(2,true,0),row(3,true,0),row(4,false,12),row(5,false,8),row(6,false,3),{...row(7,true,999),playable:false}],()=>.99)
+ assert.deepEqual(picks.map(r=>r.id),[1,2,3,4,5])
+ assert.deepEqual(picks.map(r=>r.reason),['recent','recent','recent','weekly','weekly'])
+ assert.deepEqual(globalThis.chooseSpotlight([]),[])
 })

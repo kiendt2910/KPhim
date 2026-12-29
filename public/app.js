@@ -869,8 +869,7 @@ function banner(i,picks){
  const length=d?escapeText(String(d.duration||m)):m+' phút'
  const featured=picks.slice(0,5)
  const bannerLabel=d?.reason==='weekly'?'XEM NHIỀU TRONG TUẦN':d?.reason==='trending'?'ĐANG THỊNH HÀNH · CINEMETA':d?.reason==='recent'?'CẬP NHẬT GẦN ĐÂY':'PHIM NỔI BẬT'
- return `<div class="hero hero-feature">
- <div class="hero-art"><img src="${thumb(i)}" alt="" decoding="async" fetchpriority="high"></div>
+ return `<div class="hero" style="--art:url('${thumb(i)}')">
  ${featured.length>1?"<div class=\"hero-controls\"><button aria-label=\"Phim nổi bật trước\" data-direction=\"-1\" onclick=\"cycleHero(-1)\">‹</button><button aria-label=\"Phim nổi bật sau\" data-direction=\"1\" onclick=\"cycleHero(1)\">›</button></div>":''}
  <div class="copy"><small><span>K</span> ${bannerLabel}</small>
  <h1 class="${dune?'dune':name.length>13?'long':''}">${heading}</h1>

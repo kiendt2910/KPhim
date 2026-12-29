@@ -23,7 +23,9 @@ try{
     path:'node_modules/.kphim-hls'+file,headers:{'access-control-allow-origin':'*'},
     contentType:file.endsWith('.ts')?'video/mp2t':'application/vnd.apple.mpegurl'})
    if(['playembed.vip','v8.streamvsmov.com'].includes(u.hostname))return r.fulfill({contentType:'text/html',body:'<p>Fixture</p>'})
+   if(u.hostname==='v3-cinemeta.strem.io')return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{meta:{id:'tt0168366',type:'series',imdbRating:'7.6'}}})
    if(u.hostname!=='fixture.test')return r.abort()
+   if(file==='/api/login')return r.fulfill({json:{admin:true}})
    if(file==='/api/movies'&&u.searchParams.has('check')){
     const provider=u.searchParams.get('provider')
     if(broken)probes.push([provider,u.searchParams.get('episode')])
@@ -36,6 +38,10 @@ try{
     {provider:'VodPhim',url:'https://playembed.vip/player/demo/sub'},
     ...missing?[]:[{provider:'PhimAPI',url:'about:blank#1',hls:'https://media.test/test.m3u8?a'}]
    ]}))}})
+   if(file==='/api/library'&&u.searchParams.get('q')==='pokemon')return r.fulfill({json:{rows:[
+    {id:1000021,genres:['Phiêu lưu','Hoạt hình'],data:{name:'Pokémon',original:'Pocket Monsters',kind:'Phim bộ',country:'Nhật Bản',year:1997,progress:'Tập 25',media:'tv',imdb:'tt0168366'}},
+    {id:1000022,data:{name:'Pokémon Movie',kind:'Phim lẻ'}}
+   ]}})
    if(file==='/api/library'&&u.searchParams.has('spotlight'))return r.fulfill({json:{rows:[
     {id:1000051,trend:2,data:{name:'Newer',year:2026,kind:'Phim bộ'}},
     {id:1000052,trend:1,data:{name:'Popular',year:2020,kind:'Phim lẻ'}}
@@ -60,6 +66,14 @@ try{
   await p.waitForSelector('#matches .card')
   assert.equal(await p.locator('.page h2').innerText(),'Anime')
   assert.equal(await p.locator('nav:visible button.active').innerText(),'Anime')
+  await p.goto('https://fixture.test/#/tim?q=pokemon')
+  await p.waitForSelector('.result-score.rated')
+  const results=p.locator('#matches .result-row')
+  assert.equal(await results.count(),2)
+  for(const value of ['Pokémon','Nhật Bản','1997','Tập 25','Hoạt hình','7.6 IMDb','Phim bộ'])
+   assert.ok((await results.first().innerText()).includes(value),value)
+  assert.match(await results.last().innerText(),/Chưa có điểm/)
+  assert.ok(await results.first().evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   await p.goto('https://fixture.test/#/tim?phim=m1000011&tap=1')
   const check=async t=>p.waitForFunction(t=>{
    const v=document.querySelector('article video')

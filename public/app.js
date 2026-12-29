@@ -19,7 +19,7 @@ const classics=(SHOW_CLASSICS?classicFilms:[]).map(([item,,sub,name,original,yea
  return i
 })
 const $=s=>document.querySelector(s), main=$('main'),modal=$('dialog'),box=$('article')
-const stored=(key,fallback)=>{try{const v=JSON.parse(localStorage[key]);return v&&Array.isArray(v)===Array.isArray(fallback)&&typeof v==='object'?v:fallback}catch{return fallback}}
+const stored=(key,fallback)=>{try{const v=JSON.parse(localStorage[window.accountPrefix+key]);return v&&Array.isArray(v)===Array.isArray(fallback)&&typeof v==='object'?v:fallback}catch{return fallback}}
 let saved=stored('saved',[]),times=stored('times',{}),page=0,hero=0,query='',current=0,yt,timer
 const all=Array.from({length:9},(_,i)=>i),historyIds=()=>[...movies,...remote,...classics,...all].filter(i=>(i<0?times[i]:times[i]?.t>2)).sort((a,b)=>times[b].date-times[a].date)
 
@@ -139,7 +139,7 @@ function info(i){
 }
 function saveFilm(i){
  saved=saved.includes(i)?saved.filter(n=>n!==i):[i,...saved]
- localStorage.saved=JSON.stringify(saved)
+ localStorage[window.accountPrefix+'saved']=JSON.stringify(saved)
  if(modal.open&&i<0){$('#favorite').outerHTML=favorite(i);$('#favorite').focus({preventScroll:true})}
  else if(modal.open)details(i)
  if(![1,4].includes(page))render()
@@ -158,7 +158,54 @@ function favorite(i){
  const on=saved.includes(i)
  return '<button id="favorite" aria-pressed="'+on+'" onclick="saveFilm('+i+')">'+(on?'✓ Đã lưu':'+ Danh sách của tôi')+'</button>'
 }
+const ratingCache=new Map()
+let ratingObserver
+function watchRatings(){
+ ratingObserver?.disconnect()
+ if(!window.IntersectionObserver||!document.querySelector('.search-list'))return
+ ratingObserver=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   if(!isIntersecting||!target.isConnected)continue
+   ratingObserver.unobserve(target)
+   const key=target.dataset.rating
+   if(!ratingCache.has(key)){
+    const promise=fetch('https://v3-cinemeta.strem.io/meta/'+key+'.json',{signal:AbortSignal.timeout(6500),referrerPolicy:'no-referrer'})
+     .then(r=>r.ok?r.json():null).then(result=>{
+      const m=result?.meta,value=Number(m?.imdbRating)
+      return m&&m.type+'/'+m.id===key&&value>0&&value<=10?value.toFixed(1):null
+     }).catch(()=>{ratingCache.delete(key);return null})
+    if(ratingCache.size>=200)ratingCache.delete(ratingCache.keys().next().value)
+    ratingCache.set(key,promise)
+   }
+   ratingCache.get(key).then(value=>{
+    if(!target.isConnected)return
+    if(value){target.classList.add('rated');target.textContent='★ '+value+' IMDb'}
+    else target.textContent='Chưa có điểm'
+   })
+  }
+ },{rootMargin:'120px'})
+ document.querySelectorAll('[data-rating]:not(.rated)').forEach(el=>ratingObserver.observe(el))
+}
+function searchList(ids){
+ return '<ul class="search-list">'+ids.map(i=>{
+  const m=labels.get(i)||{},name=title(i),year=films[i][2]
+  const original=m.original&&m.original!==name?'<span class="result-original">'+m.original+'</span>':''
+  const progress=i<0?m.progress:films[i][3]?films[i][3]+' phút':episodes(i).length+' tập có sẵn'
+  const facts=[format(i),year,m.country].filter(Boolean).join(' · ')
+  const summary=[partLabel(i),progress,m.duration,subtitle(i)].filter(Boolean).join(' · ')
+  const rating=m.ratingKey?' data-rating="'+m.ratingKey+'"':''
+  const tags=displayGenres(i).join(' · ')||'Chưa có thể loại'
+  return '<li><button class="result-row" onclick="details('+i+')">'+
+   '<img loading="lazy" decoding="async" alt="" src="'+(posters.get(i)||thumb(i))+'">'+
+   '<span class="result-copy"><strong>'+name+'</strong>'+original+
+   '<span class="result-facts">'+facts+'</span><span class="result-genres">'+tags+'</span>'+
+   '<span class="result-progress">'+summary+'</span></span>'+
+   '<span class="result-score"'+rating+'>'+(rating?'IMDb …':'Chưa có điểm')+'</span>'+
+   '<span class="result-arrow" aria-hidden="true">›</span></button></li>'
+ }).join('')+'</ul>'
+}
 function cards(ids,grid=false,variant=''){
+ if(grid&&(page===4||([1,5].includes(page)&&query.trim())))return searchList(ids)
  return `<div class="${grid?'grid':'rail'}">${ids.map(i=>{
  const [id,name,,m]=films[i],t=times[i]
  const meta=labels.get(i)
@@ -229,6 +276,7 @@ main.addEventListener('touchcancel',()=>{heroTouch=null},{passive:true})
 
 let catalogPending=true,refreshCatalog
 function render(){
+ ratingObserver?.disconnect()
  refreshCatalog=null
  clearInterval(heroTimer)
  clearTimeout(searchTimer)
@@ -273,6 +321,7 @@ function render(){
     pager.textContent=ids.length?'':'Không tìm thấy phim phù hợp.'
    return
   }
+  ratingObserver?.disconnect()
   searchRequest?.abort()
   clearTimeout(searchTimer)
   $('#results').innerHTML='<div id="matches"></div><div id="extra"'+(localOnly?'':' hidden')+'>'+(ids.length?cards(ids,true):'')+'</div><div id="pager" aria-live="polite"></div>'
@@ -332,7 +381,7 @@ function remember(i,t,d){
  if(!Number.isFinite(d)||!d||!t)return
  if(t>d-5)delete times[i]
  else if(t>2)times[i]={t,d,date:Date.now()}
- localStorage.times=JSON.stringify(times)
+ localStorage[window.accountPrefix+'times']=JSON.stringify(times)
 }
 function initYT(){
  if(!modal.open||!$('#player')||!window.YT?.Player||yt)return
@@ -359,7 +408,7 @@ function play(i,confirmed=false){
  sourceCheck?.abort()
  current=i
  if(!confirmed&&askResume(films[i][1],{time:times[i]?.t,duration:times[i]?.d},false,restart=>{
-  if(restart){delete times[i];localStorage.times=JSON.stringify(times)}
+  if(restart){delete times[i];localStorage[window.accountPrefix+'times']=JSON.stringify(times)}
   play(i,true)
  }))return
  markOpen(i,0)
@@ -408,7 +457,13 @@ addEventListener('popstate',()=>{
  if(address().replace(/[?&](phim|tap)=[^&]*/g,'')!==before){render();scrollTo(0,0)}
  if(opened)openAddress();else if(modal.open)modal.close()
 })
-$('#logout').onclick=async()=>{await fetch('/api/login',{method:'DELETE'}).catch(()=>{});location.replace('/login.html')}
+$('#logout').onclick=async()=>{
+ const r=await fetch('/api/login',{method:'DELETE'}).catch(()=>null)
+ if(r?.ok)location.replace('/login.html')
+ else $('#logout').textContent='Chưa đăng xuất được · Thử lại'
+}
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+
 readAddress()
 render()
 function escapeText(s){
@@ -455,7 +510,11 @@ function registerMovies(rows){
   const poster=typeof d.poster==='string'&&/^https:\/\/(?:(?:team\.)?vsmov\.com|node-img-akm-cache\.onflixcdn\.com|phimimg\.com|(?:img|phim)\.nguonc\.com)\/[\w./%-]+$/i.test(d.poster)?d.poster:img
  posters.set(-id,poster)
  const tags=(genres||String(d.genre||'').split(' · ')).filter(Boolean).map(clean)
-  labels.set(-id,{genres:tags,family,unresolved,label:clean(label),part:Number(part)})
+  const prev=labels.get(-id)
+ const media=d.media==='tv'?'series':d.media==='movie'?'movie':d.kind==='Phim bộ'?'series':d.kind==='Phim lẻ'?'movie':''
+ const ratingKey=media&&/^tt[0-9]{5,12}$/.test(d.imdb)?media+'/'+d.imdb:prev?.ratingKey
+ labels.set(-id,{genres:tags,family,unresolved,label:clean(label),part:Number(part),ratingKey,
+  country:clean(d.country),original:clean(d.original),progress:clean(d.progress),duration:clean(d.duration)||prev?.duration})
   if(!films[-id])movies.push(-id)
   if(playable===false)unconfirmed.add(-id)
   films[-id]=[img,clean(d.name),clean(d.year),clean(d.progress||'HD'),clean(d.kind),'',clean(d.description),'',0,clean([d.country,d.original].filter(Boolean).join(' · '))]
@@ -484,6 +543,7 @@ async function browse(offset){
   // YouTube titles go after the last page, so results never jump while loading.
   $('#extra').hidden=!!result.more
   if(ids.length)$('#matches').insertAdjacentHTML('beforeend',cards(ids,true))
+  watchRatings()
   pager.textContent=(!ids.length&&!offset&&!$("#extra").childElementCount)?catalogPending?"Đang tải phim…":'Không có phim phù hợp. Thử đổi từ khóa hoặc xóa bộ lọc.':''
   if(result.more){
    pager.innerHTML='<button>Xem thêm phim</button>'
@@ -747,7 +807,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  recordPlayerOpen(i)
  modal.scrollTop=0
  times[i]={episode:n,provider:selected.provider,name:String(item.name),date:Date.now()}
- localStorage.times=JSON.stringify(times)
+ localStorage[window.accountPrefix+'times']=JSON.stringify(times)
 }
 loadMovies().catch(()=>console.warn('Movie catalog unavailable'))
 async function openAddress(){

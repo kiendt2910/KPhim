@@ -101,7 +101,8 @@ export default async function handler(req,res){
    )
    select m.id,m.playable,c.genres,${seriesFields},jsonb_build_object('name',data->>'name','kind',data->>'kind',
     'year',data->>'year','image',data->>'image','poster',data->>'poster','progress',data->>'progress',
-    'country',data->>'country','genre',data->>'genre','original',data->>'original') as data
+    'country',data->>'country','genre',data->>'genre','original',data->>'original',
+    'imdb',data->>'imdb','media',split_part(m.identity_key,':',2),'duration',data->>'duration') as data
    from picks p join movies m on m.id=p.id
    left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key order by ${order}`
   }

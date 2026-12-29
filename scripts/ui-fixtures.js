@@ -11,13 +11,15 @@ try{
   p.setDefaultTimeout(5000)
   const errors=[]
   let broken=[]
+  let resumeCatalog
   p.on('pageerror',err=>errors.push(err.message))
   await p.route('**/*',async route=>{
    const url=new URL(route.request().url())
    if(url.origin!=='https://fixture.test')return route.abort()
    const path=url.pathname
+   if(path==='/api/login')return route.fulfill({json:{admin:true}})
    if(path==='/api/catalog'){
-    if(p.url().includes('orion'))await new Promise(resolve=>setTimeout(resolve,750))
+    if(url.origin===new URL(p.url()).origin&&p.url().includes('?slow'))await new Promise(done=>{resumeCatalog=done})
     return route.fulfill({json:[{id:123,code:'abcdefghijk',title:'Orion · Tập 1',channel:'Demo',genre:'Anime',lang:'Engsub',published:'2024-01-01'}]})
    }
    if(path==='/api/movies'&&url.searchParams.has('check')){
@@ -29,6 +31,7 @@ try{
     if(params.has('facets'))return route.fulfill({json:{genres:['Hành động'],countries:['Mỹ'],years:['2021']}})
     if(params.has('ids'))return route.fulfill({json:{rows:params.get('ids').split(',').map(id=>id==='1000103'?{...fixture(3),family:null}:fixture(Number(id)-1000100))}})
     if(params.has('familyOf')||params.has('ids'))return route.fulfill({json:{rows:[fixture(1),fixture(2),{...fixture(4),part:null,unresolved:"vs"}]}})
+    if(params.get('q')==='orion')return route.fulfill({json:{rows:[]}})
     if(params.get('q')==='empty')return route.fulfill({json:{rows:[]}})
     return route.fulfill({json:{rows:params.has('spotlight')?[]:[fixture(1)]}})
    }
@@ -65,8 +68,8 @@ try{
   await p.fill('input','empty')
   await p.waitForSelector('#pager:text("Không có phim")')
   await p.fill('input','cung ten')
-  await p.waitForSelector('#matches .card')
-  assert.equal(await p.locator('#matches .genreline').first().innerText(),'Hành động · Tâm lý')
+  await p.waitForSelector('#matches .result-row')
+  assert.equal(await p.locator('#matches .result-genres').first().innerText(),'Hành động · Tâm lý')
   await p.locator('#matches button').first().click()
   await p.waitForSelector('.switcher button')
   assert.deepEqual(await p.locator('.switcher[aria-label="Đã xác định mùa"] button').allTextContents(),['Mùa 1','Mùa 2'])
@@ -156,8 +159,9 @@ try{
   await p.waitForSelector('.related .card')
   assert.ok(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth))
   await p.goto('https://fixture.test/?slow#/tim?loai=Anime&q=orion')
-  await p.waitForSelector('#pager:text("Đang tải")')
-  await p.waitForSelector('#extra .card:has-text("Orion")')
+  await p.waitForSelector('#pager[aria-busy=false]:text("Đang tải")')
+  resumeCatalog()
+  await p.waitForSelector('#extra .result-row:has-text("Orion")')
   assert.equal(await p.inputValue('input[type=search]'),'orion')
   await p.goto('https://fixture.test/')
   await p.locator('.resume-shelf .card').first().click()

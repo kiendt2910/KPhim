@@ -5,7 +5,7 @@
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;background:#101114;color:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 form{width:min(380px,100%);background:#1b1d21;border:1px solid #ffffff18;border-radius:18px;padding:30px 26px}
 svg{display:block;color:#ff2938}h1{font-size:24px;margin:18px 0 4px}p{margin:0 0 20px;color:#b9bcc5;font-size:14px}
-label{display:block;font-size:14px;margin-bottom:14px}
+[hidden]{display:none}label{display:block;font-size:14px;margin-bottom:14px}
 input{display:block;width:100%;height:48px;margin-top:6px;padding:0 14px;border-radius:10px;border:1px solid #535358;background:#111215;color:#fff;font:inherit}
 button{width:100%;height:48px;margin-top:6px;border:0;border-radius:10px;background:#fff;color:#111;font:inherit;font-weight:700;cursor:pointer}
 button:disabled{opacity:.6}input:focus-visible,button:focus-visible{outline:3px solid #ff7b80;outline-offset:2px}
@@ -13,21 +13,47 @@ button:disabled{opacity:.6}input:focus-visible,button:focus-visible{outline:3px 
 </style>
 <form>
 <svg viewBox="0 0 32 34" width="34" fill="currentColor" aria-hidden="true"><path d="M1 1h7v13L21 1h10L16 16l15 17H21L8 19v14H1z"/><path fill="#fff" d="M22 12l9 5-9 5z"/></svg>
-<h1>Đăng nhập KPhim</h1><p>Trang cá nhân, chỉ dành cho người có tài khoản.</p>
+<h1>Đăng nhập KPhim</h1><p>Đăng nhập hoặc dùng mã mời để tạo tài khoản.</p>
 <label>Tài khoản<input name="user" autocomplete="username" autocapitalize="none" required autofocus></label>
-<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
-<button>Đăng nhập</button><p id="error" role="alert"></p>
-</form>
+<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+<label id="invite" hidden>Mã mời của quản trị viên<input name="code" autocomplete="off" maxlength="32"></label>
+<button>Đăng nhập</button>
+<button type="button" id="switch" style="background:transparent;color:#f4f4f4;font-size:14px">Đăng ký bằng mã mời</button>
+<p id="error" role="alert"></p></form>
 <script>
 const form=document.querySelector('form'),error=document.querySelector('#error'),button=document.querySelector('button')
+const toggle=document.querySelector('#switch'),invite=document.querySelector('#invite')
+let registering=false
+function mode(next){
+ registering=next
+ invite.hidden=!next
+ form.code.required=next
+ form.password.autocomplete=next?'new-password':'current-password'
+ form.password.minLength=next?12:1
+ document.querySelector('h1').textContent=next?'Tạo tài khoản':'Đăng nhập KPhim'
+ document.querySelector('p').textContent=next?'Tên gồm 3–32 chữ cái không dấu, số hoặc dấu gạch dưới. Mật khẩu từ 12 ký tự.':'Dùng tài khoản đã đăng ký để xem phim.'
+ button.textContent=next?'Tạo tài khoản':'Đăng nhập'
+ toggle.textContent=next?'Đã có tài khoản? Đăng nhập':'Đăng ký bằng mã mời'
+ error.textContent=''
+}
+toggle.onclick=()=>mode(!registering)
+const code=new URLSearchParams(location.hash.slice(1)).get('invite')
+if(code){
+ history.replaceState(null,'','/login.html')
+ mode(true)
+ form.code.value=code
+}
 form.onsubmit=async e=>{
- e.preventDefault();error.textContent='';button.disabled=true
+ e.preventDefault();error.textContent='';button.disabled=toggle.disabled=true
  try{
-  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:form.user.value,password:form.password.value})})
-  // The fragment survives the redirect here, so a shared film link still opens after login.
-  if(r.ok)return location.replace('/'+location.hash)
-  error.textContent=(await r.json().catch(()=>({}))).error||'Không đăng nhập được. Hãy thử lại.'
+  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:registering?'register':'login',code:registering?form.code.value:undefined,user:form.user.value,password:form.password.value})})
+  if(r.ok&&registering){
+   mode(false);form.code.value='';form.password.value=''
+   document.querySelector('p').textContent='Đã tạo tài khoản. Đăng nhập để bắt đầu xem.'
+   form.password.focus()
+  }else if(r.ok)return location.replace('/'+location.hash)
+  else error.textContent=(await r.json().catch(()=>({}))).error||'Không đăng nhập được.'
  }catch{error.textContent='Mất kết nối. Hãy thử lại.'}
- button.disabled=false
+ button.disabled=toggle.disabled=false
 }
 </script></html>

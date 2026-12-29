@@ -1,0 +1,89 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Quản trị thành viên · KPhim</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui;color:#f6f7fb;background:#101115}
+*{box-sizing:border-box}body{max-width:1000px;margin:auto;padding:24px clamp(16px,4vw,46px) 60px}
+header,.line,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}
+a{color:#ddd;text-decoration:none}b{font-size:22px;color:#ff4955}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:32px 0 18px}h2{font-size:20px;margin:0}
+section{background:#1b1d24;border:1px solid #ffffff14;border-radius:18px;padding:20px;margin:16px 0}
+p,small,label{color:#babfcf;font-size:14px}button,input,select{font:inherit;color:inherit;border:1px solid #ffffff20;background:#292c36;padding:10px 14px;border-radius:10px;min-height:44px;max-width:100%}
+button{cursor:pointer;font-size:14px;font-weight:600}button:hover{background:#414555}button:disabled{opacity:.6}#generate{background:white;color:#13151a}
+.line{border-top:1px solid #ffffff14;margin-top:14px;padding-top:14px;overflow-wrap:anywhere}.line strong{display:block}.blocked{color:#ffabb0}
+input{width:100%;margin:6px 0 10px}#result{padding-top:16px}#notice{color:#ffd9ac}#search{width:240px;margin:0}
+</style>
+<header><b>KPhim</b><a href="/">← Về trang chủ</a></header>
+<h1>Quản trị thành viên</h1>
+<section><h2>Tạo lời mời</h2><p>Mỗi mã chỉ tạo được một tài khoản. Hãy gửi riêng cho người được mời.</p>
+<div class="actions"><label for="hours">Hết hạn sau</label><select id="hours"><option value="1">1 giờ</option><option value="24" selected>24 giờ</option><option value="168">7 ngày</option></select><button id="generate">+ Tạo link mời</button></div>
+<div id="result" hidden><p id="expires"></p><label>Link đăng ký<input readonly id="link"></label><label>Mã mời<input readonly id="code"></label>
+<div class="actions"><button data-copy="link">Sao chép link</button><button data-copy="code">Sao chép mã</button><button id="hide">Ẩn mã</button></div></div></section>
+<div id="notice" role="status"></div>
+<section><h2>Lời mời còn hiệu lực</h2><div id="invites"></div></section>
+<section><header><h2 id="heading">Thành viên</h2><input type="search" id="search" aria-label="Tìm thành viên" placeholder="Tìm thành viên"></header><div id="members"></div></section>
+<button id="refresh">Làm mới</button>
+<script>
+const el=id=>document.getElementById(id)
+const date=s=>s?new Date(s).toLocaleString('vi-VN'):'Chưa đăng nhập'
+let users=[],latest=null
+const notice=s=>el('notice').textContent=s
+async function request(body){
+ const r=await fetch('/api/admin',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
+ if(!r.ok)throw Error(r.status===403?'Chỉ quản trị viên được phép thực hiện.':'Không thể cập nhật. Vui lòng thử lại.')
+ return r.status===204?null:r.json()
+}
+function hide(){
+ el('result').hidden=true;el('link').value=el('code').value='';latest=null
+}
+async function run(button,fn){
+ button.disabled=true;notice('')
+ try{await fn()}catch(e){notice(e.message)}finally{button.disabled=false}
+}
+function line(parent,title,sub,actions,blocked=false){
+ const row=document.createElement('div')
+ row.className='line'
+ row.innerHTML='<div><strong></strong><small></small></div><div class="actions"></div>'
+ row.querySelector('strong').textContent=title
+ if(blocked)row.querySelector('strong').className='blocked'
+ row.querySelector('small').textContent=sub
+ for(const [text,action,id] of actions){
+  const b=document.createElement('button')
+  b.textContent=text
+  b.onclick=()=>{if(confirm(text+' · '+title+'?'))run(b,async()=>{await request({action,id});await refresh()})}
+  row.lastChild.append(b)
+ }
+ el(parent).append(row)
+}
+function render(){
+ el('heading').textContent='Thành viên ('+users.length+')'
+ const list=users.filter(u=>u.username.includes(el('search').value.toLowerCase().trim()))
+ el('members').textContent=list.length?'':users.length?'Không có kết quả.':'Chưa có thành viên.'
+ for(const u of list)line('members',u.username+' · '+(u.blocked?'Đã khóa':'Đang hoạt động'),'Tham gia '+date(u.created_at)+' · Lần đăng nhập cuối — '+date(u.last_login),
+  u.blocked?[['Mở khóa','unlock',u.id]]:[['Đăng xuất mọi thiết bị','logout',u.id],['Khóa','lock',u.id]],u.blocked)
+}
+async function refresh(){
+ const {members,invites}=await request()
+ users=members;render()
+ if(!invites.some(i=>i.id===latest))hide()
+ el('invites').textContent=invites.length?'':'Không có mã đang chờ.'
+ for(const i of invites)line('invites','Mã #'+i.id,'Hết hạn '+date(i.expires_at),[['Thu hồi','revoke',i.id]])
+}
+el('generate').onclick=e=>run(e.target,async()=>{
+ const data=await request({action:'invite',hours:Number(el('hours').value)})
+ latest=data.id
+ el('expires').textContent='Mã #'+data.id+' · Hết hạn '+date(data.expires_at)+'. Chỉ hiển thị một lần, hãy sao chép trước khi rời trang.'
+ el('link').value=location.origin+'/login.html#invite='+data.code
+ el('code').value=data.code
+ el('result').hidden=false
+ await refresh()
+})
+for(const b of document.querySelectorAll('[data-copy]'))b.onclick=async()=>{
+ const field=el(b.dataset.copy)
+ try{await navigator.clipboard.writeText(field.value);notice('Đã sao chép.')}catch{field.select();notice('Hãy sao chép nội dung đã chọn.')}
+}
+el('search').oninput=render
+el('hide').onclick=hide
+el('refresh').onclick=e=>run(e.target,refresh)
+addEventListener('pagehide',hide)
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+run(el('refresh'),refresh)
+</script></html>

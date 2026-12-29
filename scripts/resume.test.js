@@ -12,6 +12,7 @@ try{
  await p.route('**/*',async r=>{
   const u=new URL(r.request().url())
   if(u.origin===app){
+   if(u.pathname==='/api/login')return r.fulfill({json:{admin:true}})
    if(u.pathname==='/api/movies'&&u.searchParams.has('check'))return r.fulfill({json:{state:'available'}})
    if(u.pathname==='/api/movies')return r.fulfill({json:{items:[1,2].map(n=>({name:'Tập '+n,url:urls[0],options:urls.map((url,i)=>({provider:'P'+i,url}))}))}})
    if(u.pathname==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:'Phim bộ'}}]}})

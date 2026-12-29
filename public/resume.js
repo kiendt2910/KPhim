@@ -2,7 +2,7 @@
 const playbackPositions=new Map()
 function positionKey(id,name){
  const key=String(name).trim().toLowerCase().replace(/^(?:tập\s*|ep\s*)?0*(\d+)$/,'ep-$1')
- return 'kphim:time:m'+(-id)+':'+key
+ return (window.accountPrefix||'')+'kphim:time:m'+(-id)+':'+key
 }
 function savedPosition(key){
  try{return playbackPositions.get(key)||JSON.parse(localStorage.getItem(key))}catch{return null}

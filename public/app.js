@@ -709,6 +709,19 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   notice.textContent='Không còn nguồn khác cho tập này. Hãy thử lại sau.'
  }
  frame.onerror=fail
+ if(canStartAt(selected)){
+  const recovery=document.createElement('div')
+  recovery.className='player-actions vod-recovery'
+  recovery.innerHTML='<span>Kẹt ở bước kết nối?</span><button>Tải lại VodPhim</button>'
+  recovery.querySelector('button').onclick=()=>stream(i,n,options.indexOf(selected),failed)
+  if(options.some(o=>o.url!==selected.url&&!failed.has(o.url))){
+   const skip=document.createElement('button')
+   skip.textContent='Thử nguồn kế tiếp'
+   skip.onclick=fail
+   recovery.append(skip)
+  }
+  notice.after(recovery)
+ }
  const retry=options.findIndex(o=>o.hls||canStartAt(o))
  mountPlayback({id:i,item,selected,frame,signal:controller.signal,
   retrySource:retry<0?null:()=>stream(i,n,retry),

@@ -97,6 +97,7 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
  }
  function dispose(){
   if(disposed)return
+  report?.remove()
   remember(true);disposed=true;ready=false
   hls?.destroy()
   video.removeAttribute('src');video.load()
@@ -111,7 +112,16 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
  signal.addEventListener('abort',dispose,{once:true})
  window.addEventListener('pagehide',()=>remember(true),{signal})
  document.addEventListener('visibilitychange',()=>{if(document.hidden)remember(true)},{signal})
- video.addEventListener('error',()=>fallback(true))
+ const mediaFailed=()=>fallback(true)
+ let report
+ if(onDirectError){
+  report=document.createElement('button')
+  report.textContent='Lỗi phát? Đổi nguồn'
+  report.onclick=mediaFailed
+  video.nextElementSibling.querySelector('.providers')?.after(report)
+  report.className='report-playback'
+ }
+ video.addEventListener('error',mediaFailed)
  video.addEventListener('timeupdate',()=>remember())
  video.addEventListener('pause',()=>remember(true))
  video.addEventListener('ended',()=>remember(true))
@@ -145,7 +155,7 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
    return
   }
   hls=new Hls({maxBufferLength:20,backBufferLength:15})
-  hls.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)fallback(true)})
+  hls.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)mediaFailed()})
   hls.loadSource(selected.hls)
   hls.attachMedia(video)
  }).catch(()=>fallback())

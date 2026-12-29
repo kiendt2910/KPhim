@@ -176,3 +176,5 @@ nav.primary-nav button[data-kind="Anime"]{display:block}
 @media(max-width:700px){nav.mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))}nav.mobile-nav button[data-kind="Anime"]{display:flex}}
 @media(max-width:370px){nav.mobile-nav button{font-size:10px;padding-inline:0}}
 @media(min-width:701px) and (max-width:970px){nav.primary-nav{overflow-x:auto;min-width:0;scrollbar-width:none}nav.primary-nav button{flex-shrink:0}}
+.report-playback{min-height:44px;padding:8px 12px;border-radius:8px;background:#292b32;color:white;margin-bottom:10px}
+.vod-recovery{flex-wrap:wrap;align-items:center;font-size:14px}

@@ -10,7 +10,7 @@ try{
  await p.route(app+'/api/popularity*',r=>r.request().method()==='POST'?r.fulfill({status:204}):r.continue())
  await p.goto(app+'/login.html')
  console.log('Waiting for sign-in')
- await p.waitForURL(u=>u.origin===app&&u.pathname==='/',{timeout:300000})
+ await p.waitForURL(u=>u.origin===app&&u.pathname==='/',{timeout:0,waitUntil:'domcontentloaded'})
  let release
  const gate=new Promise(done=>release=done)
  const probes=[]
@@ -43,10 +43,22 @@ try{
  const frame=p.locator('article iframe')
  const info=p.locator('.position-info')
  console.log('VodPhim',await info.innerText())
- const vod=p.frameLocator('article iframe').locator('video').first()
  let verified=false
  try{
-  await vod.waitFor({state:'attached',timeout:30000})
+  const deadline=Date.now()+45000
+  let vod
+  while(!vod&&Date.now()<deadline){
+   for(const f of p.frames().filter(f=>f!==p.mainFrame())){
+    const player=f.locator('video').first()
+    if(await player.count().catch(()=>0)){vod=player;break}
+   }
+   if(!vod)await new Promise(done=>setTimeout(done,500))
+  }
+  if(!vod){
+   for(const f of p.frames().filter(f=>f!==p.mainFrame()))
+    console.log('Player message',(await f.locator('body').innerText({timeout:1000}).catch(()=>'' )).slice(0,160))
+   throw Error('No video in player frames')
+  }
   const clock=await vod.evaluate(v=>new Promise(done=>{
    const start=Date.now()
    const timer=setInterval(()=>{

@@ -74,6 +74,11 @@ try{
   assert.equal((await (await checked).json()).state,'unknown')
   await p.waitForSelector('.providers [aria-pressed=true]:text("VodPhim")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),'https://playembed.vip/player/demo/sub?t=71')
+  const oldFrame=await p.locator('article iframe').elementHandle()
+  await p.click('button:text("Tải lại VodPhim")')
+  assert.equal(await oldFrame.evaluate(el=>el.isConnected),false)
+  assert.equal(await p.locator('article iframe').getAttribute('src'),'https://playembed.vip/player/demo/sub?t=71')
+  assert.match(await p.locator('article strong').first().innerText(),/Tập 1/)
   await p.click('button:text("VSMOV")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),null)
   await p.click('button:text("Mở VSMOV và tua thủ công")')
@@ -100,7 +105,8 @@ try{
   await check(32)
   broken=true
   requests.length=0
-  await p.locator('article video').dispatchEvent('error')
+  if(width===390)await p.locator('article video').dispatchEvent('error')
+  else await p.click('button:text("Lỗi phát? Đổi nguồn")')
   await active('VSMOV')
   assert.match(await p.locator('.resume-choice').innerText(),/00:00:32/)
   assert.equal(await p.locator('article iframe').getAttribute('src'),null)

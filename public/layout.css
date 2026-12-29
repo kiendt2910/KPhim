@@ -178,3 +178,11 @@ nav.primary-nav button[data-kind="Anime"]{display:block}
 @media(min-width:701px) and (max-width:970px){nav.primary-nav{overflow-x:auto;min-width:0;scrollbar-width:none}nav.primary-nav button{flex-shrink:0}}
 .report-playback{min-height:44px;padding:8px 12px;border-radius:8px;background:#292b32;color:white;margin-bottom:10px}
 .vod-recovery{flex-wrap:wrap;align-items:center;font-size:14px}
+
+.playback-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0 16px;font-size:14px}
+.playback-tools button,.playback-tools select{background:#282b34;color:white;border:1px solid #ffffff24;border-radius:9px;padding:8px 12px;min-height:44px;max-width:100%;font:inherit}
+.playback-tools span{color:#bfc5d4;line-height:1.6}
+article :is(video,iframe):fullscreen{width:100vw;height:100vh;max-height:none;object-fit:contain;background:#000}
+@media(hover:none){.playback-tools span{display:none}}
+
+.browse-shelf{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;white-space:nowrap;font-size:14px;color:#d2d8e4;text-decoration:none}.browse-shelf:hover{text-decoration:underline}.rowhead:has(.browse-shelf){gap:10px;flex-wrap:wrap}

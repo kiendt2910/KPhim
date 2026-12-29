@@ -15,6 +15,9 @@ try{
   await p.route('**/*',r=>{
    const u=new URL(r.request().url()),file=u.pathname
    if(u.hostname==='playembed.vip'||file.endsWith('.m3u8'))requests.push(u.href)
+   if(!broken&&u.hostname==='media.test'&&u.search==='?a')return r.fulfill({
+    contentType:'application/vnd.apple.mpegurl',headers:{'access-control-allow-origin':'*'},
+    body:['#EXTM3U','#EXT-X-STREAM-INF:BANDWIDTH=120000,RESOLUTION=160x90','test.m3u8?low','#EXT-X-STREAM-INF:BANDWIDTH=240000,RESOLUTION=320x180','test.m3u8?high'].join('\n')})
    if(broken&&u.hostname==='media.test'&&file.endsWith('.m3u8'))return r.fulfill({status:404,headers:{'access-control-allow-origin':'*'}})
    if(u.hostname==='media.test'&&/^\/test\d*\.(ts|m3u8)$/.test(file))return r.fulfill({
     path:'node_modules/.kphim-hls'+file,headers:{'access-control-allow-origin':'*'},
@@ -45,8 +48,13 @@ try{
   })
   await p.goto('https://fixture.test/')
   await p.waitForSelector('.trending-shelf')
+  for(const title of ['Phim Hàn Quốc','Phim Nhật Bản','Anime Vietsub','Cartoon · Hoạt hình quốc tế'])
+   await p.getByRole('heading',{name:title,exact:true}).waitFor()
   assert.equal(await p.locator('.hero h1').innerText(),'Popular')
   assert.deepEqual(await p.locator('main section:first-of-type .card strong').allTextContents(),['Popular','Newer'])
+  await p.getByRole('link',{name:'Xem tất cả Phim Hàn Quốc'}).click()
+  await p.waitForSelector('#matches .card')
+  assert.equal(new URLSearchParams(new URL(p.url()).hash.split('?')[1]).get('quoc-gia'),'Hàn Quốc')
   await p.locator('nav button[data-kind="Anime"]:visible').click()
   assert.deepEqual(errors,[])
   await p.waitForSelector('#matches .card')
@@ -60,6 +68,24 @@ try{
    return Math.abs(v.currentTime-t)<1
   },t)
   await check(0)
+  const menu=p.locator('.playback-tools select')
+  assert.equal(await menu.locator('option').count(),3)
+  await menu.selectOption('1')
+  assert.equal(await menu.inputValue(),'1')
+  await menu.selectOption('-1')
+  await p.locator('article video').focus()
+  await p.keyboard.press('l')
+  await check(10)
+  await p.keyboard.press('ArrowLeft')
+  await check(5)
+  await p.keyboard.press('m')
+  assert.ok(await p.locator('article video').evaluate(v=>v.muted))
+  if(width===1440){
+   await p.keyboard.press('f')
+   await p.waitForFunction(()=>document.fullscreenElement?.tagName==='VIDEO')
+   await p.keyboard.press('f')
+   await p.waitForFunction(()=>!document.fullscreenElement)
+  }
   await p.locator('article video').evaluate(v=>v.currentTime=71.25)
   await check(71.25)
   await p.click('button:text("Two")')

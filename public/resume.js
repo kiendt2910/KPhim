@@ -88,6 +88,11 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
  video.controls=true;video.playsInline=true;video.autoplay=true;video.preload='auto'
  video.setAttribute('aria-label','Trình phát KPhim')
  frame.replaceWith(video)
+ const tools=document.createElement('div')
+ tools.className='playback-tools'
+ tools.innerHTML='<button type="button">Toàn màn hình (F)</button><span>K / Space · Phát hoặc dừng &nbsp; J / L · Tua 10 giây &nbsp; ← / → · Tua 5 giây &nbsp; M · Tắt tiếng</span>'
+ tools.querySelector('button').onclick=()=>toggleMovieScreen(video)
+ info.before(tools)
  let hls,disposed=false,ready=false,lastWrite=0
  function remember(force=false){
   if(!ready||video.seeking||!Number.isFinite(video.duration)||!video.currentTime)return
@@ -97,6 +102,7 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
  }
  function dispose(){
   if(disposed)return
+  tools.remove()
   report?.remove()
   remember(true);disposed=true;ready=false
   hls?.destroy()
@@ -156,7 +162,53 @@ function mountPlayback({id,item,selected,frame,signal,onDirectError,onEmbed,retr
   }
   hls=new Hls({maxBufferLength:20,backBufferLength:15})
   hls.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)mediaFailed()})
+  hls.on(Hls.Events.MANIFEST_PARSED,()=>qualityMenu(hls,tools))
   hls.loadSource(selected.hls)
   hls.attachMedia(video)
  }).catch(()=>fallback())
+}
+
+async function toggleMovieScreen(player){
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen()
+  else if(player.requestFullscreen)await player.requestFullscreen()
+  else player.webkitEnterFullscreen?.()
+ }catch{player.webkitEnterFullscreen?.()}
+}
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return
+ const player=document.querySelector('dialog[open] article :is(video,iframe[src]):not([hidden])')
+ if(!player)return
+ const key=e.key.toLowerCase()
+ if(key==='f'){
+  e.preventDefault()
+  if(!e.repeat)toggleMovieScreen(player)
+  return
+ }
+ if(player.tagName!=='VIDEO'||e.target.closest?.('button,a')&&[' ','arrowleft','arrowright'].includes(key))return
+ if(![' ','k','m','j','l','arrowleft','arrowright'].includes(key))return
+ e.preventDefault()
+ if([' ','k','m'].includes(key)&&e.repeat)return
+ if(key==='m')player.muted=!player.muted
+ else if(key===' '||key==='k'){
+  if(player.paused)player.play().catch(()=>{})
+  else player.pause()
+ }else if(Number.isFinite(player.duration)){
+  const delta={j:-10,l:10,arrowleft:-5,arrowright:5}[key]
+  player.currentTime=Math.max(0,Math.min(player.duration,player.currentTime+delta))
+ }
+})
+function qualityMenu(hls,tools){
+ const label=document.createElement('label')
+ label.textContent='Chất lượng '
+ const select=document.createElement('select')
+ select.add(new Option('Tự động','-1'))
+ hls.levels.map((l,i)=>({height:l.height,rate:Math.round(l.bitrate/1000),i}))
+  .sort((a,b)=>b.height-a.height||b.rate-a.rate)
+  .forEach(({height,rate,i})=>select.add(new Option([height?height+'p':'',rate?rate+' kb/s':''].filter(Boolean).join(' · ')||'Mức '+(i+1),String(i))))
+ select.disabled=hls.levels.length<2
+ if(select.disabled&&hls.levels.length===1)select.selectedIndex=1
+ select.onchange=()=>{hls.currentLevel=Number(select.value)}
+ label.append(select)
+ tools.prepend(label)
 }

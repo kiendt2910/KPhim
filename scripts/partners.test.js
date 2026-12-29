@@ -5,6 +5,10 @@ import {combine,resolve,checkEmbed,directHls} from '../lib/playback.js'
 test('use only supplied HLS on known hosts and preserve it when merging embeds',()=>{
  const hls='https://a.kvp1226.com/demo/index.m3u8'
  assert.equal(directHls(hls),hls)
+ const newHost='https://v7.kkphimplayer261206.com/demo/index.m3u8'
+ assert.equal(directHls(newHost),newHost)
+ for(const host of ['v7.kkphimplayer261206.com.invalid','v7.kkphimplayer261207.com','v7.kkphimplayer261206.com:8888'])
+  assert.equal(directHls(newHost.replace('v7.kkphimplayer261206.com',host)),undefined)
  for(const url of ['https://example.org/index.m3u8','http://a.kvp1226.com/demo/index.m3u8',hls+'.html',undefined])
   assert.equal(directHls(url),undefined)
  const kk=combine([{provider:'KK',items:[{name:'Tập 01',url:'first',hls}]}])
@@ -23,7 +27,11 @@ test('check only the selected episode and distinguish blocked, unavailable and u
  const check=()=>checkEmbed(result,'Tập 1','VodPhim')
  assert.equal(await checkEmbed(result,'2','VodPhim'),'unknown')
  assert.equal(mock.mock.callCount(),0)
- for(const status of [403,404,410,503]){
+ response=new Response(null,{status:403})
+ assert.equal(await check(),'unknown')
+ const other=combine([{provider:'VSMOV',items:[{name:'01',url:'https://v8.streamvsmov.com/video/demo'}]}])
+ assert.equal(await checkEmbed(other,'01','VSMOV'),'failed')
+ for(const status of [401,404,410,451,503]){
   response=new Response(null,{status})
   assert.equal(await check(),'failed')
  }

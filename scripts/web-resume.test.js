@@ -24,7 +24,8 @@ try{
    if(file==='/api/movies'&&u.searchParams.has('check')){
     const provider=u.searchParams.get('provider')
     if(broken)probes.push([provider,u.searchParams.get('episode')])
-    return r.fulfill({json:{state:broken&&(movie||provider==='VodPhim')?'failed':'available'}})
+    const state=broken&&(movie||provider==='VodPhim')?'failed':provider==='VodPhim'?'unknown':'available'
+    return r.fulfill({json:{state}})
    }
    if(file==='/api/movies')return r.fulfill({json:{items:(movie?[1]:[1,2]).map(n=>({name:movie?'Full':'Tập '+n,url:'about:blank',options:[
     {provider:'VSMOV',url:'https://v8.streamvsmov.com/video/demo'},
@@ -55,7 +56,10 @@ try{
   await p.click('button:text("Tập trước")')
   await p.click('.resume-choice button:text("Xem tiếp")')
   await check(71.25)
+  const checked=p.waitForResponse(r=>r.url().includes('check=1')&&r.url().includes('provider=VodPhim'))
   await p.click('button:text("VodPhim")')
+  assert.equal((await (await checked).json()).state,'unknown')
+  await p.waitForSelector('.providers [aria-pressed=true]:text("VodPhim")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),'https://playembed.vip/player/demo/sub?t=71')
   await p.click('button:text("VSMOV")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),'https://v8.streamvsmov.com/video/demo')

@@ -14,6 +14,7 @@ try{
   p.on('pageerror',err=>errors.push(err.message))
   await p.route('**/*',async route=>{
    const url=new URL(route.request().url())
+   if(url.hostname==='phimimg.com'&&/^\/fixture-(portrait|landscape)\.svg$/.test(url.pathname)){const portrait=url.pathname.includes('portrait'),w=portrait?400:960,h=portrait?600:540;return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="#466aa2"/><rect x="2" y="2" width="'+(w-4)+'" height="'+(h-4)+'" stroke="white" fill="none" stroke-width="4"/></svg>'})}
    if(url.origin!=='https://fixture.test')return route.abort()
    const path=url.pathname
    if(path==='/api/login')return route.fulfill({json:{admin:true}})
@@ -27,7 +28,7 @@ try{
    }
    if(path==='/api/library'){
     const params=url.searchParams
-    if(params.has('spotlight')){if(spotlightGate)await spotlightGate;if(spotlightMode==='failed')return route.fulfill({status:503,json:{error:'offline'}});return route.fulfill({json:{rows:[1,2,3,4,5].map(n=>({id:2000000+n,playable:true,recent:true,modified:'2026-12-29',data:{name:'New film '+n+' with a very very long title designed to wrap inside the banner on a small phone',kind:'Fixture',year:2026,progress:'A very long progress label',genre:'Very long genre label',description:'A long description '.repeat(30)}}))}})}
+    if(params.has('spotlight')){if(spotlightGate)await spotlightGate;if(spotlightMode==='failed')return route.fulfill({status:503,json:{error:'offline'}});return route.fulfill({json:{rows:[1,2,3,4,5].map(n=>({id:2000000+n,playable:true,recent:true,modified:'2026-12-29',data:{name:'New film '+n+' with a very very long title designed to wrap inside the banner on a small phone',kind:'Fixture',year:2026,image:'https://phimimg.com/fixture-'+(n%2?'portrait':'landscape')+'.svg',progress:'A very long progress label',genre:'Very long genre label',description:'A long description '.repeat(30)}}))}})}
     if(params.has('facets'))return route.fulfill({json:{genres:['Hành động'],countries:['Mỹ'],years:['2021']}})
     if(params.has('ids'))return route.fulfill({json:{rows:params.get('ids').split(',').map(id=>id==='1000103'?{...fixture(3),family:null}:fixture(Number(id)-1000100))}})
     if(params.has('familyOf')||params.has('ids'))return route.fulfill({json:{rows:[fixture(1),fixture(2),{...fixture(4),part:null,unresolved:"vs"}]}})
@@ -48,6 +49,15 @@ try{
   await p.waitForSelector('.hero-controls')
   assert.equal(await p.locator('.hero .actions button').count(),3)
   assert.equal(await p.locator('.hero .dots button').count(),5)
+  const aspect=new Set()
+  for(let n=0;n<5;n++){
+   await p.locator('.hero .dots button').nth(n).click()
+   await p.waitForFunction(()=>document.querySelector('.hero-art img')?.naturalWidth>0)
+   const info=await p.evaluate(()=>{const i=document.querySelector('.hero-art img'),h=document.querySelector('.hero').getBoundingClientRect(),r=i.getBoundingClientRect();return {fit:getComputedStyle(i).objectFit,ratio:i.naturalWidth/i.naturalHeight,inside:r.left>=h.left&&r.right<=h.right&&r.top>=h.top&&r.bottom<=h.bottom,positive:r.width>0&&r.height>0}})
+   assert.equal(info.fit,'contain');assert.equal(info.inside,true);assert.equal(info.positive,true);aspect.add(info.ratio)
+  }
+  assert.equal(aspect.size,2)
+  await p.locator('.hero .dots button').first().click()
   assert.equal(await p.evaluate(()=>{const h=document.querySelector('.hero').getBoundingClientRect();return [...document.querySelectorAll('.hero .actions button,.hero-controls button,.hero .dots button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=h.left&&r.right<=h.right&&r.top>=h.top&&r.bottom<=h.bottom&&r.height>=44})}),true)
   await p.waitForSelector('.rail .card')
   const latency=await p.evaluate(()=>{

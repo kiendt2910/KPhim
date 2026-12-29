@@ -1,6 +1,7 @@
 import {neon} from '@neondatabase/serverless'
 import {norm} from '../lib/catalog.js'
 import {genres} from '../lib/labels.js'
+import {trendingIds,interleaveCharts} from '../lib/trending.js'
 const kinds=['Phim lẻ','Phim bộ','Hoạt hình','TV Shows']
 export default async function handler(req,res){
  const sql=neon(process.env.DATABASE_URL.trim())
@@ -39,26 +40,24 @@ export default async function handler(req,res){
     jsonb_build_object('name',m.data->>'name','kind',m.data->>'kind','year',m.data->>'year',
      'image',m.data->>'image','poster',m.data->>'poster','progress',m.data->>'progress','country',m.data->>'country',
      'genre',m.data->>'genre','original',m.data->>'original','description',m.data->>'description','duration',m.data->>'duration') as data`
-   const recent=await sql`select ${fields} from movies m
+   const [movies,series,recent]=await Promise.all([trendingIds('movie'),trendingIds('series'),sql`select ${fields} from movies m
     left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
     where m.playable and m.data->>'adult' is null
-    order by m.modified desc,m.id limit 32`
-   let weekly=[],trackingEnabled=false
-   try{
-    weekly=await sql`with popular as (
-     select movie_id,sum(starts) as weekly_views from movie_view_daily
-     where day between (now() at time zone 'Asia/Ho_Chi_Minh')::date-6 and (now() at time zone 'Asia/Ho_Chi_Minh')::date
-     group by movie_id having sum(starts)>0)
-     select ${fields},p.weekly_views from popular p join movies m on m.id=p.movie_id
+    order by m.modified desc,m.id limit 32`])
+   let trending=[]
+   if(movies.length||series.length)try{
+    const matches=await sql`select ${fields},m.data->>'imdb' as imdb,split_part(m.identity_key,':',2) as chart_type from movies m
      left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
      where m.playable and m.data->>'adult' is null
-     order by p.weekly_views desc,m.modified desc,m.id limit 10`
-    trackingEnabled=true
-   }catch(e){if(e.code!=='42P01')console.warn('Weekly popularity unavailable',e.code)}
+     and ((m.identity_key like 't:movie:%' and m.data->>'imdb'=any(${movies}::text[]))
+       or (m.identity_key like 't:tv:%' and m.data->>'imdb'=any(${series}::text[])))
+     order by (m.data->>'year') desc nulls last,part desc nulls last,m.modified desc,m.id`
+    trending=interleaveCharts(matches,movies,series)
+   }catch(e){console.warn('Chart unavailable',e.code)}
    const selected=new Map(recent.map(r=>[r.id,{...r,recent:true}]))
-   for(const r of weekly){const old=selected.get(r.id);selected.set(r.id,{...r,recent:!!old})}
-   res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=1800')
-   return res.json({rows:[...selected.values()],trackingEnabled})
+   for(const r of trending)selected.set(r.id,r)
+   res.setHeader('Cache-Control',trending.length?'public, s-maxage=3600, stale-while-revalidate=1800':'public, s-maxage=60')
+   return res.json({rows:[...selected.values()],trackingEnabled:true})
   }
   const single=parts||selected.length
   const filters=sql`(${type}='' or m.data->>'kind'=${type})

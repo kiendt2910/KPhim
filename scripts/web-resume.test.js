@@ -33,12 +33,20 @@ try{
     {provider:'VodPhim',url:'https://playembed.vip/player/demo/sub'},
     ...missing?[]:[{provider:'PhimAPI',url:'about:blank#1',hls:'https://media.test/test.m3u8?a'}]
    ]}))}})
+   if(file==='/api/library'&&u.searchParams.has('spotlight'))return r.fulfill({json:{rows:[
+    {id:1000051,trend:2,data:{name:'Newer',year:2026,kind:'Phim bộ'}},
+    {id:1000052,trend:1,data:{name:'Popular',year:2020,kind:'Phim lẻ'}}
+   ]}})
    if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
    if(file==='/api/catalog')return r.fulfill({json:[]})
    if(['/','/app.js','/resume.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js','/classics.js'].includes(file))
     return r.fulfill({path:'public'+(file==='/'?'/index.html':file)})
    return r.abort()
   })
+  await p.goto('https://fixture.test/')
+  await p.waitForSelector('.trending-shelf')
+  assert.equal(await p.locator('.hero h1').innerText(),'Popular')
+  assert.deepEqual(await p.locator('main section:first-of-type .card strong').allTextContents(),['Popular','Newer'])
   await p.goto('https://fixture.test/#/tim?phim=m1000011&tap=1')
   const check=async t=>p.waitForFunction(t=>{
    const v=document.querySelector('article video')

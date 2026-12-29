@@ -27,6 +27,7 @@ let filter='Tất cả',remote=[],shows=[],groups=new Map()
 const labels=new Map(),families=new Map()
 let detailVersion=0
 let popularityEnabled=false
+const hotIds=[]
 const highlights=[],features=new Map(),posters=new Map(),movies=[],sources=new Map(),homeIds=[],unconfirmed=new Set()
 let searchTimer,searchRequest
 const facets={genre:'',country:'',year:''}
@@ -283,13 +284,14 @@ function render(){
  const watched=historyIds().slice(0,20)
  const savedIds=saved.filter(i=>films[i]).slice(0,20)
  const related=watched.length?homeIds.filter(i=>!watched.includes(i)&&displayGenres(i).some(g=>displayGenres(watched[0]).includes(g))):[]
- const excluded=new Set([...watched,...savedIds,...highlights,...related])
+ const excluded=new Set([...watched,...savedIds,...highlights,...hotIds,...related])
  const list=g=>homeIds.filter(i=>films[i][4]===g&&!excluded.has(i))
  const positions=new Map([...main.querySelectorAll('section')].map(s=>[s.querySelector('h2')?.textContent,s.querySelector('.rail')?.scrollLeft]))
  main.innerHTML=banner(selected,picks)+
+ row('Đang thịnh hành · Cinemeta',hotIds,'trending-shelf')+
  row('Tiếp tục xem',watched,'resume-shelf')+
  sortControl()+
- row('Tuyển chọn của KPhim',highlights.filter(i=>i!==selected&&!watched.includes(i)))+
+ row('Tuyển chọn của KPhim',highlights.filter(i=>i!==selected&&!watched.includes(i)&&!hotIds.includes(i)))+
  row('Danh sách của tôi',savedIds)+
  row('Cùng thể loại bạn đã xem',related)+
  row('Phim bộ mới cập nhật',list('Phim bộ'))+
@@ -493,6 +495,7 @@ async function loadMovies(){
  })
  tasks.push(fetchLibrary({spotlight:1}).then(({rows,trackingEnabled})=>{
   popularityEnabled=trackingEnabled===true
+  hotIds.splice(0,hotIds.length,...registerMovies(rows.filter(r=>r.trend>0).sort((a,b)=>a.trend-b.trend)))
   const picks=chooseSpotlight(rows)
   for(const r of picks)features.set(-r.id,{...r.data,reason:r.reason})
   highlights.splice(0,highlights.length,...registerMovies(picks));hero=0
@@ -749,7 +752,7 @@ function banner(i,picks){
  const genres=d?.genre?escapeText(d.genre.split(' · ').slice(0,2).join(' · ')):g
  const length=d?escapeText(String(d.duration||m)):m+' phút'
  const featured=picks.slice(0,5)
- const bannerLabel=d?.reason==='weekly'?'ĐƯỢC XEM NHIỀU · 7 NGÀY':d?.reason==='recent'?'CẬP NHẬT GẦN ĐÂY':'PHIM NỔI BẬT'
+ const bannerLabel=d?.reason==='trending'?'ĐANG THỊNH HÀNH · CINEMETA':d?.reason==='recent'?'CẬP NHẬT GẦN ĐÂY':'PHIM NỔI BẬT'
  return `<div class="hero" style="--art:url('${thumb(i)}')">
  <div class="hero-controls"><button aria-label="Phim nổi bật trước" data-direction="-1" onclick="cycleHero(-1)">‹</button><button aria-label="Phim nổi bật sau" data-direction="1" onclick="cycleHero(1)">›</button></div>
  <div class="copy"><small><span>K</span> ${bannerLabel}</small>

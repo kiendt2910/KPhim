@@ -221,3 +221,9 @@ article :is(video,iframe):fullscreen{width:100vw;height:100vh;max-height:none;ob
 #accountPanel :is(a,button):is(:hover,:focus-visible){background:#ffffff14}
 #accountPanel #logout{color:#ff989d}
 @media(max-width:1160px){#accountName{display:none}#accountToggle{padding:0}}
+
+.site-notice{display:flex;align-items:flex-start;gap:10px;margin:0 auto;max-width:1800px;padding:88px var(--pad) 0;color:#c4c9d3;font-size:14px;line-height:1.55}
+.site-notice svg{flex:none;margin-top:2px;color:#b3bfd3}
+.site-notice strong{color:#f1f3f7}
+.site-notice+main{padding-top:16px}
+@media(max-width:700px){.site-notice{padding-top:76px;font-size:13px;gap:8px}.site-notice+main{padding-top:12px}}

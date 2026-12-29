@@ -54,6 +54,12 @@ try{
   })
   await p.goto('https://fixture.test/')
   await p.waitForSelector('.trending-shelf')
+  const notice=p.locator('.site-notice')
+  assert.match(await notice.innerText(),/cá nhân.*không nhằm mục đích thương mại.*nhiều nguồn.*không cổ súy hoạt động cá độ/)
+  assert.ok(await notice.evaluate(el=>{
+   const text=el.querySelector('span').getBoundingClientRect()
+   return text.top>=document.querySelector('header').getBoundingClientRect().bottom&&text.bottom<=document.querySelector('.hero').getBoundingClientRect().top&&el.scrollWidth<=el.clientWidth
+  }))
   await p.click('#accountToggle')
   assert.equal(await p.locator('#adminLink').isVisible(),width===1440)
   assert.ok(await p.locator('#logout').isVisible())

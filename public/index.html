@@ -7,9 +7,19 @@
 <nav class="primary-nav" aria-label="Điều hướng"><button data-page="0">Trang chủ</button><button data-page="1">Khám phá</button><button data-page="1" data-kind="Phim bộ">Phim bộ</button><button data-page="1" data-kind="Phim lẻ">Phim lẻ</button><button data-page="1" data-kind="Anime">Anime</button><button data-page="2">Danh sách của tôi</button><button data-page="5">Engsub</button></nav>
 <button id="search" aria-label="Tìm phim"><svg width="25" height="25" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="8"/><path d="M17 17L23 23"/></svg></button>
 <button id="profile" title="Lịch sử xem" aria-label="Lịch sử xem"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.5 9a9 9 0 1 1 .5 7M12 7v6l3 2"/></svg></button>
-<button id="avatar" aria-label="Mở danh sách của tôi" onclick="go(2)"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="6" fill="#008b98"/><circle cx="10" cy="13" r="2" fill="white"/><circle cx="24" cy="13" r="2" fill="white"/><path d="M10 21q7 6 15-1" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg></button>
+<div id="accountBox">
+<button id="accountToggle" aria-label="Tài khoản" aria-expanded="false" aria-controls="accountPanel" disabled>
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+<span id="accountName"></span></button>
+<div id="accountPanel" hidden>
+<strong id="accountLabel"></strong>
+<a id="adminLink" href="/admin.html" hidden>Quản trị</a>
+<button onclick="go(2)">Danh sách của tôi</button>
+<button onclick="go(3)">Lịch sử xem</button>
+<button id="logout">Đăng xuất</button>
+</div></div>
 </header>
-<main></main><footer>Dữ liệu từ <a href="https://phim.nguonc.com/">Nguồn C</a> · Phát qua PhimAPI, YouTube và <a href="https://archive.org/">Internet Archive</a> · Điểm IMDb qua <a href="https://www.stremio.com/">Cinemeta</a> · Thông tin phim bộ từ <a href="https://www.tvmaze.com/">TVmaze</a> (CC BY-SA) · Phim ngắn © <a href="https://studio.blender.org/projects/">Blender Studio / Blender Foundation</a> · <a href="https://download.blender.org/durian/subs/sintel_vi.srt">Vietsub Sintel</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> / <a href="https://creativecommons.org/licenses/by/4.0/">4.0</a> · Xếp hạng dựa trên lượt bắt đầu xem tổng hợp; không lưu danh tính trong bộ đếm. · <a href="/admin.html" id="adminLink" hidden>Quản trị</a> <span id="accountName"></span> <button id="logout">Đăng xuất</button></footer>
+<main></main><footer>Dữ liệu từ <a href="https://phim.nguonc.com/">Nguồn C</a> · Phát qua PhimAPI, YouTube và <a href="https://archive.org/">Internet Archive</a> · Điểm IMDb qua <a href="https://www.stremio.com/">Cinemeta</a> · Thông tin phim bộ từ <a href="https://www.tvmaze.com/">TVmaze</a> (CC BY-SA) · Phim ngắn © <a href="https://studio.blender.org/projects/">Blender Studio / Blender Foundation</a> · <a href="https://download.blender.org/durian/subs/sintel_vi.srt">Vietsub Sintel</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> / <a href="https://creativecommons.org/licenses/by/4.0/">4.0</a> · Xếp hạng dựa trên lượt bắt đầu xem tổng hợp; không lưu danh tính trong bộ đếm.</footer>
 <nav class="mobile-nav" aria-label="Điều hướng điện thoại">
 <button data-page="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/></svg>Trang chủ</button>
 <button data-page="1" data-kind="Anime"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></svg>Anime</button>
@@ -30,7 +40,10 @@ fetch('/api/login',{cache:'no-store'}).then(async response=>{
  if(!account.admin&&!Number.isSafeInteger(account.id))throw Error()
  window.accountPrefix=account.admin?'':'kphim:user:'+account.id+':'
  document.querySelector('#adminLink').hidden=!account.admin
- document.querySelector('#accountName').textContent=account.username||''
+ const name=account.admin?'Admin':account.username
+ document.querySelector('#accountName').textContent=name
+ document.querySelector('#accountLabel').textContent=name
+ document.querySelector('#accountToggle').setAttribute('aria-label','Tài khoản '+name)
  const script=document.createElement('script')
  script.src='/app.js'
  document.body.append(script)

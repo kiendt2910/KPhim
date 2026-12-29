@@ -457,6 +457,20 @@ addEventListener('popstate',()=>{
  if(address().replace(/[?&](phim|tap)=[^&]*/g,'')!==before){render();scrollTo(0,0)}
  if(opened)openAddress();else if(modal.open)modal.close()
 })
+const accountBox=$('#accountBox'),accountToggle=$('#accountToggle'),accountPanel=$('#accountPanel')
+function accountOpen(open){
+ accountPanel.hidden=!open
+ accountToggle.setAttribute('aria-expanded',String(open))
+}
+accountToggle.disabled=false
+accountToggle.onclick=()=>accountOpen(accountPanel.hidden)
+document.addEventListener('click',e=>{
+ if(!accountBox.contains(e.target)||accountPanel.contains(e.target)&&e.target.closest('button,a')?.id!=='logout')accountOpen(false)
+})
+accountBox.addEventListener('focusout',e=>{if(!accountBox.contains(e.relatedTarget))accountOpen(false)})
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!accountPanel.hidden){accountOpen(false);accountToggle.focus()}
+})
 $('#logout').onclick=async()=>{
  const r=await fetch('/api/login',{method:'DELETE'}).catch(()=>null)
  if(r?.ok)location.replace('/login.html')

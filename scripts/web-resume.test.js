@@ -23,6 +23,12 @@ try{
    if(u.hostname==='media.test'&&/^\/test\d*\.(ts|m3u8)$/.test(file))return r.fulfill({
     path:'node_modules/.kphim-hls'+file,headers:{'access-control-allow-origin':'*'},
     contentType:file.endsWith('.ts')?'video/mp2t':'application/vnd.apple.mpegurl'})
+   if(missing&&u.hostname==='playembed.vip')return r.fulfill({contentType:'text/html',body:`
+    <video muted autoplay playsinline></video><script>
+     const c=document.createElement('canvas'),ctx=c.getContext('2d')
+     document.querySelector('video').srcObject=c.captureStream(5)
+     setInterval(()=>{ctx.fillStyle=Date.now()%1000<500?'black':'blue';ctx.fillRect(0,0,300,150)},200)
+    </script>`})
    if(['playembed.vip','v8.streamvsmov.com'].includes(u.hostname))return r.fulfill({contentType:'text/html',body:'<p>Fixture</p>'})
    if(u.hostname==='opensubtitles-v3.strem.io'){
     const episode=Number(file.match(/:(\d+)\.json$/)?.[1])
@@ -273,15 +279,18 @@ try{
   broken=false
   await p.reload()
   await active('VodPhim')
-  await p.locator('article iframe').focus()
-  await p.waitForSelector('.vod-recovery span:text("Đang giữ VodPhim")')
-  await p.reload()
+  // Let the embedded player run past the former cutoff without a click or focus.
+  const vod=p.frameLocator('article iframe').locator('video')
+  await vod.evaluate(v=>new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('Playback did not reach 22 seconds')),32000)
+   v.ontimeupdate=()=>{if(v.currentTime>=22){clearTimeout(timeout);resolve()}}
+  }))
+  assert.equal(await vod.evaluate(v=>v.paused),false)
   await active('VodPhim')
-  await p.click('button:text("Giữ VodPhim")')
-  assert.equal(await p.locator('.vod-recovery span').innerText(),'Đang giữ VodPhim')
-  await p.reload()
-  await active('VodPhim')
-  await p.waitForSelector('.providers [aria-pressed=true]:text("VSMOV")',{timeout:30000})
+  assert.equal(await p.getByRole('button',{name:'Giữ VodPhim'}).count(),0)
+  assert.doesNotMatch(await p.locator('.vod-recovery').innerText(),/Tự chuyển/)
+  await p.click('button:text("Thử nguồn kế tiếp")')
+  await active('VSMOV')
   assert.match(await p.locator('article strong').first().innerText(),/Full/)
   await p.click('button:text("VodPhim ·")')
   await active('VodPhim')

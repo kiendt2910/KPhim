@@ -926,33 +926,6 @@ function orderedSources(options){
  const rank=o=>o===primary?0:o.provider==='VodPhim'?1:o.provider==='VSMOV'?2:3
  return [...options].sort((a,b)=>rank(a)-rank(b))
 }
-// Cross-origin embeds do not expose playback state. Only arm this for
-// automatic selection. An explicit choice, interaction or fullscreen wins.
-function watchVod(frame,box,next,skip,signal){
- const label=box.querySelector('span')
- const keep=document.createElement('button')
- keep.textContent='Giữ VodPhim'
- box.append(keep)
- let remaining=20
- const stop=()=>{
-  clearInterval(timer)
-  keep.remove()
-  label.textContent='Đang giữ VodPhim'
- }
- const paint=()=>{label.textContent='Tự chuyển sang '+next+' sau '+remaining+' giây nếu chưa tương tác.'}
- const timer=setInterval(()=>{
-  if(signal.aborted||!frame.isConnected||document.activeElement===frame||document.fullscreenElement)return stop()
-  if(document.hidden)return
-  if(--remaining<=0){stop();skip();return}
-  paint()
- },1000)
- paint()
- keep.onclick=stop
- signal.addEventListener('abort',stop,{once:true})
- frame.addEventListener('focus',stop,{signal})
- window.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement===frame)stop()},0),{signal})
- document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)stop()},{signal})
-}
 function stream(i,requested,choice,failed=new Set(),confirmed=false){
  sourceCheck?.abort()
  let n=requested??times[i]?.episode??0
@@ -993,6 +966,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   if(next!==-1)return stream(i,n,next,failed)
   notice.textContent='Không còn nguồn khác cho tập này. Hãy thử lại sau.'
  }
+ // A silent cross-origin player may be playing normally. Never time out an embed.
  frame.onerror=fail
  if(canStartAt(selected)){
   const recovery=document.createElement('div')
@@ -1004,8 +978,6 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
    skip.textContent='Thử nguồn kế tiếp'
    skip.onclick=fail
    recovery.append(skip)
-   const next=options.find(o=>o.url!==selected.url&&!failed.has(o.url))
-   if(choice===undefined||failed.size)watchVod(frame,recovery,next.provider,fail,controller.signal)
   }
   notice.after(recovery)
  }

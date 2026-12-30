@@ -111,6 +111,10 @@ try{
   }
   if(width>700){
    assert.ok(await p.locator('.mobile-nav').isHidden())
+   await p.locator('.primary-nav').getByRole('button',{name:'Lịch sử',exact:true}).click()
+   assert.equal(await p.locator('.primary-nav [aria-current=page]').innerText(),'Lịch sử')
+   assert.equal(await p.locator('.page h2').innerText(),'Lịch sử xem')
+   assert.match(p.url(),/#\/lich-su$/)
    assert.ok(await p.locator('.primary-nav').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   }
   await p.click('#search')

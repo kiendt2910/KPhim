@@ -9,7 +9,7 @@ header.solid,body:has(.page) header{background:#111215f5}
 .primary-nav{margin-left:20px;gap:clamp(16px,2vw,32px);width:auto;order:0;color:#babcc4;white-space:nowrap}
 .primary-nav button{min-height:48px}
 .primary-nav .active{color:#fff}
-#search,#profile,#avatar{flex:0 0 44px;border-radius:50%;background:#1c1e22}
+#search,#avatar{flex:0 0 44px;border-radius:50%;background:#1c1e22}
 #avatar{background:none}
 main{max-width:1800px;margin:auto;padding-top:100px}
 .hero{min-height:0;height:clamp(320px,39vh,410px);margin:0 var(--pad) 28px;border-radius:18px;overflow:hidden;padding:28px clamp(24px,3vw,48px);background-color:#191b21;background-image:linear-gradient(90deg,#191b21 0%,#191b21f0 26%,#191b21a0 46%,#191b2112 77%),linear-gradient(0deg,#191b21a0,transparent 70%),var(--art);background-size:cover,cover,cover;background-position:center,center,right 38%;border:1px solid #ffffff18}
@@ -73,7 +73,7 @@ dialog .actions button{backdrop-filter:none}
 @media(max-width:700px){
  header{height:64px;padding:0 var(--pad);gap:10px}
  #logo{font-size:24px}
- .primary-nav,#avatar,#profile{display:none}
+ .primary-nav,#avatar{display:none}
  main{padding-top:76px}
  .hero{height:auto;min-height:290px;margin-bottom:19px;padding:22px 16px 52px;align-items:flex-end;border-radius:15px;background-image:linear-gradient(0deg,#121318 0%,#121318e0 32%,#12131844 85%),var(--art);background-size:cover,cover;background-position:center,center}
  .hero .copy{max-width:100%;width:100%;text-align:left}
@@ -177,7 +177,7 @@ article iframe[hidden]{display:none!important}
  nav.mobile-nav{width:calc(100% - 8px);gap:0}
  nav.mobile-nav button{font-size:11px;letter-spacing:-.2px}
 }
-header :is(#search,#profile)[aria-current=page]{background:#fff;color:#121216}
+header #search[aria-current=page]{background:#fff;color:#121216}
 header :focus-visible,.mobile-nav button:focus-visible{outline:2px solid white;outline-offset:2px}
 #accountPanel{max-height:calc(100dvh - 165px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto}
 @media(orientation:landscape){
@@ -333,10 +333,9 @@ header.solid,body:has(.page) header{background:rgba(10,10,12,.82);backdrop-filte
 .site-notice{padding-bottom:14px;color:#c8c9d1;background:#101116;border-bottom:1px solid #ffffff12}
 .site-notice+main>.hero{padding-top:32px;min-height:clamp(320px,42svh,500px)}
 .site-notice+main:has(.page){padding-top:22px}
-#profile span{display:none}
-@media(min-width:1010px){
- #profile{display:flex;width:auto;flex-basis:auto;padding:0 14px;gap:8px;align-items:center;justify-content:center;border-radius:22px}
- #profile span{display:inline;font-size:14px}
+@media(min-width:701px) and (max-width:1000px){
+ header{gap:10px}
+ nav.primary-nav{margin-left:4px;gap:14px;font-size:14px}
 }
 @media(max-width:700px){
  .site-notice{padding-top:calc(74px + env(safe-area-inset-top));font-size:12px}

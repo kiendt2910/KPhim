@@ -502,10 +502,8 @@ let catalogPending=true,refreshCatalog
 const wideNav=matchMedia('(min-width:851px)')
 wideNav.addEventListener('change',updateNavigation)
 function updateNavigation(){
- for(const [selector,active] of [['#search',page===4],['#profile',page===3]]){
-  const control=$(selector)
-  if(active)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current')
- }
+ if(page===4)$('#search').setAttribute('aria-current','page')
+ else $('#search').removeAttribute('aria-current')
  document.querySelectorAll('nav button').forEach(b=>{
   const kind=b.dataset.kind
   const target=Number(b.dataset.page)
@@ -621,7 +619,7 @@ function render(){
  startHeroTimer()
 }
 function go(n,kind='Tất cả'){filter=kind;clearFacets();page=n;sortMode=defaultSort();query='';syncAddress(true,null);render();scrollTo(0,0)}
-$('#logo').onclick=()=>go(0);$('#search').onclick=()=>go(4);$('#profile').onclick=()=>go(3)
+$('#logo').onclick=()=>go(0);$('#search').onclick=()=>go(4)
 function details(i){
  current=i; if(i<0)return movieDetails(i)
  markOpen(i)

@@ -79,7 +79,7 @@ try{
    return !el.closest('footer')&&text.bottom<=document.querySelector('.hero').getBoundingClientRect().top&&el.scrollWidth<=el.clientWidth
   }))
   assert.equal(await p.locator('main #sort').count(),0)
-  assert.equal(await p.locator('.primary-nav button').count(),5)
+  assert.equal(await p.locator('.primary-nav button').count(),6)
   assert.ok(await p.locator('.hero').evaluate(h=>h.getBoundingClientRect().top>0))
   await p.click('#accountToggle')
   assert.equal(await p.locator('#adminLink').isVisible(),width===1440)

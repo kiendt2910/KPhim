@@ -23,6 +23,10 @@ export default async function history(req,res){
   if(!Number.isInteger(id)||!id||Math.abs(id)>2147483647||
      !Number.isInteger(episode)||episode<0||episode>100000||typeof name!=='string'||name.length>120||
      !Number.isInteger(t)||!Number.isInteger(d)||t<0||d<t||d>86400)return res.status(400).end()
+  if(body.remove===true){
+   await sql`delete from kp_watch_history where account_id=${owner} and media_id=${id}`
+   return res.status(204).end()
+  }
   await sql`insert into kp_watch_history(account_id,media_id,episode,episode_name,seconds,duration)
    select ${owner},${id},${episode},${name},${t},${d}
    where ${id<0?sql`exists(select 1 from movies where id=${-id} and playable)`:sql`exists(select 1 from kphim_videos where id=${id})`}

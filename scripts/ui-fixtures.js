@@ -20,6 +20,7 @@ try{
    if(path==='/api/history'){
     if(route.request().method()==='GET')return route.fulfill({json:{rows:[...historyRows.values()]}})
     const row=route.request().postDataJSON()
+    if(row.remove){historyRows.delete(row.id);return route.fulfill({status:204})}
     historyRows.set(row.id,{...row,date:Date.now()})
     return route.fulfill({status:204})
    }
@@ -168,18 +169,18 @@ try{
   await p.waitForSelector('.switcher[aria-label="Mùa và nguồn"] [aria-pressed=true]')
   await p.click('#favorite')
   await p.locator('.episodes button').nth(1).click()
-  await p.click('.providers button:text("VSMOV")')
+  await p.selectOption('.providers select',{label:'VSMOV'})
   assert.equal(await p.locator('article iframe').getAttribute('src'),'about:blank#vs')
   assert.match(await p.evaluate(()=>location.hash),/tap=2$/)
   assert.equal(historyRows.get(-1000101)?.name,'Tập 2')
   broken=['VodPhim']
-  await p.click('.providers button:text("VodPhim")')
+  await p.selectOption('.providers select',{label:'VodPhim'})
   await p.waitForSelector('article [role=status]:text("Đã chuyển")')
-  assert.equal(await p.locator('.providers [aria-pressed=true]').innerText(),'VSMOV')
+  assert.equal(await p.locator('.providers select').evaluate(el=>el.selectedOptions[0].textContent),'VSMOV')
   assert.match(await p.evaluate(()=>location.hash),/tap=2$/)
   assert.equal(await p.locator('.episodes .selected').innerText(),'Tập 2')
   broken=['VodPhim','VSMOV']
-  await p.click('.providers button:text("VodPhim")')
+  await p.selectOption('.providers select',{label:'VodPhim'})
   await p.waitForSelector('article [role=status]:text("Không còn nguồn")')
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.times)[-1000101].episode),1)
   broken=[]
@@ -311,6 +312,11 @@ try{
   assert.match(await p.locator('#results [data-movie="-1000103"] .caption').innerText(),/Tập 71/)
   assert.equal(await p.locator('#results [data-movie="-1000103"] .collection-tag').count(),0)
   assert.deepEqual(errors,[])
+  p.once('dialog',d=>d.accept())
+  await p.locator('.history-entry:has([data-movie="-1000103"]) .remove-history').click()
+  await p.waitForSelector('#results [data-movie="-1000103"]',{state:'detached'})
+  assert.equal(historyRows.has(-1000103),false)
+  assert.equal(await p.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.times),'-1000103')),false)
   console.log(width,'PASS')
   await p.close()
  }))

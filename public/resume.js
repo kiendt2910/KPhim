@@ -105,13 +105,27 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   const saved=savedPosition(key)
   const src=startURL(selected,saved)
   info.textContent=message+(src!==selected.url?' Đã gửi mốc '+clockLabel(saved.time)+' cho VodPhim.':'')
-  if(matchMedia('(pointer:coarse)').matches){
-   const full=document.createElement('button')
-   full.type='button';full.className='embedded-full';full.textContent='To\u00e0n m\u00e0n h\u00ecnh (KPhim)'
-   full.onclick=()=>toggleMovieScreen(frame)
-   info.before(full)
-   signal.addEventListener('abort',()=>{closeExpandedMovie(frame);full.remove()},{once:true})
-  }
+  const stage=document.createElement('div')
+  stage.className='embed-stage'
+  frame.before(stage)
+  stage.append(frame,frame.nextElementSibling)
+  const full=document.createElement('button')
+  full.textContent='Toàn màn hình'
+  full.className='embedded-full'
+  info.before(full)
+  full.onclick=()=>toggleMovieScreen(frame)
+  full.hidden=!document.fullscreenEnabled&&!matchMedia('(pointer:coarse)').matches
+  const exit=document.createElement('button')
+  movieScreenIcon(exit,true)
+  exit.onclick=()=>toggleMovieScreen(frame)
+  exit.classList.add('movie-wrapper-exit')
+  stage.append(exit)
+  let disposeFullscreenChrome
+  document.addEventListener('fullscreenchange',()=>{
+   disposeFullscreenChrome?.();disposeFullscreenChrome=null
+   if(document.fullscreenElement===stage)disposeFullscreenChrome=attachMovieOverlay(stage,stage,exit)
+  },{signal})
+  signal.addEventListener('abort',()=>{disposeFullscreenChrome?.();closeExpandedMovie(stage);full.remove()},{once:true})
   onEmbed(src)
  }
  const saved=savedPosition(key)
@@ -121,7 +135,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  video.setAttribute('aria-label','Trình phát KPhim')
  const stage=document.createElement('section')
  stage.className='movie-stage'
- stage.innerHTML='<details class="movie-settings"><summary aria-label="Cài đặt phụ đề và chất lượng" title="Phụ đề và chất lượng">⚙</summary><div class="movie-options"><div class="quality-slot">Chất lượng tự động</div></div></details>'
+ stage.innerHTML='<details class="movie-settings"><summary aria-label="Chất lượng video" title="Chất lượng video">⚙</summary><div class="movie-options"><div class="quality-slot">Chất lượng tự động</div></div></details>'
  const settings=stage.querySelector('details'),quality=stage.querySelector('.quality-slot')
  const dialogClose=frame.closest('dialog')?.querySelector('#close')
  const screen=document.createElement('button')
@@ -183,6 +197,20 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   quality.before(webMode)
  }
 
+ let tap
+ video.addEventListener('touchend',e=>{
+  if(e.changedTouches.length!==1||e.touches.length||stage.classList.contains('touch-locked')||settings.open)return
+  const r=video.getBoundingClientRect(),t=e.changedTouches[0]
+  const x=(t.clientX-r.left)/r.width,y=t.clientY-r.top
+  const side=x<.35?-1:x>.65?1:0
+  if(!side||y<52||y>r.height-48){tap=null;return}
+  if(tap?.side===side&&performance.now()-tap.at<330&&Number.isFinite(video.duration)){
+   e.preventDefault()
+   video.currentTime=Math.min(video.duration,Math.max(0,video.currentTime+10*side))
+   tap=null
+   reveal()
+  }else tap={side,at:performance.now()}
+ },{signal,passive:false})
  stage.prepend(video)
  frame.replaceWith(stage)
  hint.wait()
@@ -213,7 +241,6 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  tools.innerHTML='<button type="button">Toàn màn hình (F)</button><span>K / Space · Phát hoặc dừng &nbsp; J / L · Tua 10 giây &nbsp; ← / → · Tua 5 giây &nbsp; M · Tắt tiếng</span>'
  tools.querySelector('button').onclick=()=>toggleMovieScreen(video)
  info.before(tools)
- const clearSubs=window.KPhimSubs?.mount(video,quality,data,item,key,selected.provider)
  let hls,disposed=false,ready=false,lastWrite=0
  function remember(force=false){
   if(!ready||video.seeking||!Number.isFinite(video.duration)||!video.currentTime)return
@@ -226,7 +253,6 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   closeExpandedMovie(stage)
   closePip()
   if(dialogClose)dialogClose.disabled=false
-  clearSubs?.()
   clearTimeout(idle)
   tools.remove()
   report?.remove()
@@ -254,6 +280,18 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   report.className='report-playback'
  }
  video.addEventListener('error',mediaFailed)
+ const index=data.items.indexOf(item)
+ if(index>=0&&data.items[index+1]){
+  const next=document.createElement('button')
+  next.className='movie-next'
+  next.textContent='Tập sau ›'
+  next.hidden=true
+  stage.append(next)
+  next.onclick=()=>stream(id,index+1)
+  video.addEventListener('timeupdate',()=>{
+   next.hidden=!Number.isFinite(video.duration)||video.duration-video.currentTime>Math.min(60,video.duration*.05)
+  },{signal})
+ }
  video.addEventListener('timeupdate',()=>remember())
  video.addEventListener('pause',()=>remember(true))
  video.addEventListener('ended',()=>remember(true))
@@ -393,7 +431,7 @@ function expandMovie(target){
  dialog.classList.add('movie-viewport')
  dialog.classList.toggle('movie-wide',wide)
  if(!own){
-  exit=article.querySelector('.embedded-full,.cine-full')||document.createElement('button')
+  exit=article.querySelector('.embedded-full')||document.createElement('button')
   const parent=exit.parentNode,next=exit.nextSibling,html=exit.innerHTML,label=exit.getAttribute('aria-label'),title=exit.title,oldClick=exit.onclick
   exit.type='button';exit.classList.add('movie-expanded-exit')
   movieScreenIcon(exit,true);exit.onclick=()=>closeExpandedMovie()
@@ -421,7 +459,7 @@ document.addEventListener('close',e=>{
 
 async function toggleMovieScreen(player){
  if(closeExpandedMovie())return
- const target=player.closest('.movie-stage,.cine-stage')||player
+ const target=player.closest('.movie-stage,.embed-stage')||player
  try{
   if(document.fullscreenElement){await document.exitFullscreen();return}
   if(player.webkitDisplayingFullscreen&&player.webkitExitFullscreen){player.webkitExitFullscreen();return}
@@ -471,84 +509,4 @@ function qualityMenu(hls,tools){
  select.onchange=()=>{hls.currentLevel=Number(select.value)}
  label.append(select)
  tools.replaceChildren(label)
-}
-
-function cineSource(data,item){
- const target=window.KPhimSubs?.identify(data,item.name)
- if(!target||!/^[1-9]\d{0,9}$/.test(data.tmdb))return
- const url=new URL('https://cinesrc.st/embed/'+data.media+'/'+data.tmdb)
- if(target.season){
-  url.searchParams.set('s',target.season)
-  url.searchParams.set('e',target.episode)
- }
- url.searchParams.set('autonext','false')
- return {provider:'CineSrc',url:url.href,target}
-}
-function mountCine({id,data,item,selected,frame,hint,signal,notice,next}){
- const key=positionKey(id,item.name),url=new URL(selected.url)
- const saved=savedPosition(key)
- if(saved?.time>0&&saved.time<86400&&(!saved.duration||saved.time<saved.duration-1)){
-  url.searchParams.set('t',Math.floor(saved.time))
-  url.searchParams.set('continueprompt','false')
- }
- const stage=document.createElement('div'),caption=document.createElement('span')
- stage.className='cine-stage'
- frame.before(stage)
- stage.append(frame,caption)
- frame.title='CineSrc'
- const full=document.createElement('button')
- full.textContent='Toàn màn hình có phụ đề'
- full.className='cine-full'
- notice.after(full)
- full.onclick=()=>toggleMovieScreen(frame)
- full.hidden=!document.fullscreenEnabled&&!matchMedia('(pointer:coarse)').matches
- const exit=document.createElement('button')
- movieScreenIcon(exit,true)
- exit.onclick=()=>toggleMovieScreen(frame)
- exit.classList.add('movie-wrapper-exit')
- stage.append(exit)
- let disposeFullscreenChrome
- document.addEventListener('fullscreenchange',()=>{
-  disposeFullscreenChrome?.();disposeFullscreenChrome=null
-  if(document.fullscreenElement===stage)disposeFullscreenChrome=attachMovieOverlay(stage,stage,exit)
- },{signal})
- signal.addEventListener('abort',()=>disposeFullscreenChrome?.(),{once:true})
- let cues=[],time=-1,lastWrite=0,stopped=false
- function paint(){
-  let lo=0,hi=cues.length
-  while(lo<hi){
-   const mid=(lo+hi)>>1
-   if(cues[mid].end<=time)lo=mid+1
-   else hi=mid
-  }
-  const text=cues[lo]?.start<=time?cues[lo].text:''
-  if(caption.textContent!==text)caption.textContent=text
- }
- const dispose=KPhimSubs.mount(frame,full,data,item,key,'CineSrc',rows=>{cues=rows;paint()})
- signal.addEventListener('abort',()=>{closeExpandedMovie(stage);dispose()},{once:true})
- window.addEventListener('message',event=>{
-  if(stopped||event.origin!==url.origin||event.source!==frame.contentWindow||!frame.isConnected)return
-  const {type,currentTime,duration,season,episode}=event.data||{}
-  if(type==='cinesrc:nextepisode'){
-   stopped=true
-   caption.textContent=''
-   if(!next(Number(season),Number(episode))){
-    dispose()
-    frame.remove()
-    notice.textContent='Không xác định được tập mới. Hãy chọn tập trong KPhim.'
-   }
-   return
-  }
-  if(type==='cinesrc:ended'){time=-1;paint();savePosition(key,{time:0});return}
-  if(!['cinesrc:timeupdate','cinesrc:seeking','cinesrc:seeked'].includes(type)||!Number.isFinite(currentTime)||currentTime<0||currentTime>=86400)return
-  time=currentTime
-  paint()
-  if(time>0)hint.clear()
-  if(time>0&&(Date.now()-lastWrite>4000||type==='cinesrc:seeked')){
-   savePosition(key,{time,duration:Number.isFinite(duration)?duration:0})
-   lastWrite=Date.now()
-  }
- },{signal})
- frame.src=url.href
- hint.wait()
 }

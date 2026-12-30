@@ -50,9 +50,9 @@ try{
   assert.ok(Math.abs(await video().evaluate(v=>v.currentTime)-t)<.5)
  }
  await seek(71.25)
- await p.click('button:text("P1")')
+ await p.selectOption('.providers select',{label:'P1'})
  await check(71.25)
- await p.click('button:text("P2")')
+ await p.selectOption('.providers select',{label:'P2'})
  await check(71.25)
  await p.click('button:text("Tập sau")')
  await seek(29)
@@ -60,20 +60,20 @@ try{
  await check(71.25)
  assert.equal(await p.locator('.resume-choice,.position-info input').count(),0)
  await p.route('**/api/movies?*check=1*',r=>r.fulfill({json:{state:r.request().url().includes('provider=P1')?'failed':'available'}}))
- await p.click('button:text("P1")')
- await p.waitForSelector('.providers button[aria-pressed=true]:text("P0")')
+ await p.selectOption('.providers select',{label:'P1'})
+ await p.waitForFunction(n=>document.querySelector('.providers select')?.selectedOptions[0]?.textContent===n,'P0')
  await check(71.25)
  console.log('PASS manual switch, isolated episodes, automatic fallback',await video().evaluate(v=>v.currentTime))
  vodCase='waiting'
  await p.goto(app+'/?vod#/tim?phim=m1000011&tap=2')
- await p.waitForSelector('.providers [aria-pressed=true]:text("VSMOV")')
- await p.click('button:text("VodPhim ·")')
- await p.waitForSelector('.providers [aria-pressed=true]:text("VodPhim")')
+ await p.waitForFunction(n=>document.querySelector('.providers select')?.selectedOptions[0]?.textContent===n,'VSMOV')
+ await p.selectOption('.providers select',{label:'VodPhim'})
+ await p.waitForFunction(n=>document.querySelector('.providers select')?.selectedOptions[0]?.textContent===n,'VodPhim')
  await p.frameLocator('article iframe').getByText('Đang kết nối luồng phát...').waitFor()
- await p.waitForSelector('.providers [aria-pressed=true]:text("VSMOV")',{timeout:30000})
+ await p.waitForFunction(n=>document.querySelector('.providers select')?.selectedOptions[0]?.textContent===n,'VSMOV',{timeout:30000})
  assert.match(await p.locator('article strong').first().innerText(),/Tập 2/)
  vodCase='ready'
- await p.click('button:text("VodPhim ·")')
+ await p.selectOption('.providers select',{label:'VodPhim'})
  await video().evaluate(async v=>{
   const line=document.createElement('p')
   line.textContent='Đang kết nối luồng phát...'
@@ -86,6 +86,6 @@ try{
   const timeout=setTimeout(()=>reject(Error('VodPhim did not advance')),32000)
   v.ontimeupdate=()=>{if(v.currentTime-start>=22){clearTimeout(timeout);resolve()}}
  }))
- assert.match(await p.locator('.providers [aria-pressed=true]').innerText(),/VodPhim/)
+ assert.match(await p.locator('.providers select').evaluate(el=>el.selectedOptions[0].textContent),/VodPhim/)
  console.log('PASS stuck VodPhim changes to VSMOV on episode 2, active video stays on VodPhim')
 }finally{await ctx.close()}

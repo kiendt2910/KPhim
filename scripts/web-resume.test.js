@@ -52,14 +52,16 @@ try{
     {id:1000051,trend:2,recent:true,data:{name:'Newer',year:2026,kind:'Phim bộ'}},
     {id:1000052,trend:1,recent:false,data:{name:'Popular',year:2020,kind:'Phim lẻ'}}
    ]}})
+   if(file==='/api/library'&&u.searchParams.has('home'))return r.fulfill({json:{rows:['Anime','Cartoon','Hàn Quốc','Nhật Bản'].map((shelf,i)=>({id:1000090+i,shelf,data:{name:shelf,kind:'Phim bộ'}}))}})
    if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
    if(file==='/api/catalog')return r.fulfill({json:[]})
-   if(['/','/app.js','/resume.js','/speech-sync.js','/subtitles.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js','/classics.js'].includes(file))
+   if(['/','/app.js','/resume.js','/speech-sync.js','/subtitles.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js'].includes(file))
     return r.fulfill({path:'public'+(file==='/'?'/index.html':file)})
    return r.abort()
   })
   await p.goto('https://fixture.test/')
   await p.waitForSelector('.trending-shelf')
+  assert.equal(await p.evaluate(()=>performance.getEntriesByType('resource').filter(r=>r.name.includes('/api/library?home=1')).length),1)
   const notice=p.locator('.site-notice')
   assert.match(await notice.innerText(),/cá nhân.*không nhằm mục đích thương mại.*nhiều nguồn.*không cổ súy hoạt động cá độ/)
   assert.ok(await notice.evaluate(el=>{
@@ -100,6 +102,13 @@ try{
    return Math.abs(v.currentTime-t)<1
   },t)
   await check(0)
+  assert.equal(await p.locator('nav [data-page="5"]').count(),0)
+  const lock=p.locator('.movie-lock')
+  await lock.click()
+  assert.equal(await p.locator('article video').evaluate(v=>v.controls),false)
+  assert.equal(await p.locator('.movie-settings').isVisible(),false)
+  await lock.click()
+  assert.ok(await p.locator('article video').evaluate(v=>v.controls))
   const gear=p.locator('.movie-settings>summary')
   const panel=p.locator('.caption-panel')
   const cues=()=>p.locator('article video').evaluate(v=>Array.from(v.textTracks[0]?.cues||[],c=>[c.startTime,c.text]))

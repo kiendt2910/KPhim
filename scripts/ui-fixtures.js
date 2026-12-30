@@ -27,6 +27,7 @@ try{
    }
    if(path==='/api/library'){
     const params=url.searchParams
+    if(params.has('home'))return route.fulfill({json:{rows:Array.from({length:16},(_,i)=>fixture(i+1))}})
     if(params.has('spotlight')){if(spotlightGate)await spotlightGate;if(spotlightMode==='failed')return route.fulfill({status:503,json:{error:'offline'}});return route.fulfill({json:{rows:[1,2,3,4,5].map(n=>({id:2000000+n,playable:true,recent:true,modified:'2026-12-29',data:{name:'New film '+n+' with a very very long title designed to wrap inside the banner on a small phone',kind:'Fixture',year:2026,progress:'A very long progress label',genre:'Very long genre label',description:'A long description '.repeat(30)}}))}})}
     if(params.has('facets'))return route.fulfill({json:{genres:['Hành động'],countries:['Mỹ'],years:['2021']}})
     if(params.has('ids'))return route.fulfill({json:{rows:params.get('ids').split(',').map(id=>id==='1000103'?{...fixture(3),family:null}:fixture(Number(id)-1000100))}})
@@ -37,12 +38,13 @@ try{
    if(path==='/api/movies'&&url.searchParams.get('id')==='1000103')return route.fulfill({json:{items:Array.from({length:130},(_,n)=>({name:'Tập '+(n+1),url:'about:blank'})),provider:'Fixture'}})
    if(path==='/api/movies')return route.fulfill({json:{items:[1,2,3].map(n=>({name:'Tập '+n,url:'about:blank',options:[{provider:'VodPhim',url:'about:blank'},{provider:'VSMOV',url:'about:blank#vs'}]})),provider:'Fixture'}})
    if(path.endsWith('.webp'))return route.fulfill({path:'public/fallback.svg'})
-   if(['/','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js','/classics.js','/fallback.svg'].includes(path))return route.fulfill({path:'public'+(path==='/'?'/index.html':path)})
+   if(['/','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js','/fallback.svg'].includes(path))return route.fulfill({path:'public'+(path==='/'?'/index.html':path)})
    return route.abort()
   })
   let releaseSpotlight;spotlightGate=new Promise(resolve=>releaseSpotlight=resolve)
   await p.goto('https://fixture.test/')
   await p.waitForSelector('.hero-placeholder')
+  assert.doesNotMatch(await p.locator('main').innerText(),/Sintel|Big Buck Bunny|Agent 327/)
   assert.doesNotMatch(await p.locator('.hero').innerText(),/Sintel/)
   releaseSpotlight();spotlightGate=null
   await p.waitForSelector('.hero-controls')
@@ -78,12 +80,12 @@ try{
   assert.equal(await p.locator('#matches .result-genres').first().innerText(),'Hành động · Tâm lý')
   await p.locator('#matches button').first().click()
   await p.waitForSelector('.switcher button')
-  assert.deepEqual(await p.locator('.switcher[aria-label="Đã xác định mùa"] button').allTextContents(),['Mùa 1','Mùa 2'])
-  await p.click('.switcher[aria-label="Chưa rõ mùa"] button:text("VSMOV")')
-  await p.waitForSelector('.switcher[aria-label="Chưa rõ mùa"] [aria-pressed=true]')
+  assert.deepEqual(await p.locator('.switcher[aria-label="Mùa và nguồn"] button').allTextContents().then(a=>a.slice(0,2)),['Mùa 1 · 12 tập','Mùa 2 · 12 tập'])
+  await p.click('.switcher[aria-label="Mùa và nguồn"] button:text("VSMOV")')
+  await p.waitForSelector('.switcher[aria-label="Mùa và nguồn"] [aria-pressed=true]')
   assert.match(await p.evaluate(()=>location.hash),/phim=m1000104/)
   await p.click('.switcher button:text("Mùa 1")')
-  await p.waitForSelector('.switcher[aria-label="Đã xác định mùa"] [aria-pressed=true]')
+  await p.waitForSelector('.switcher[aria-label="Mùa và nguồn"] [aria-pressed=true]')
   await p.click('#favorite')
   await p.locator('.episodes button').nth(1).click()
   await p.click('.providers button:text("VSMOV")')
@@ -130,7 +132,7 @@ try{
   await p.waitForSelector('article strong:text("Tập 3")')
   await p.click('article button:text("Thông tin phim")')
   await p.waitForSelector('.switcher')
-  assert.equal(await p.locator('.switcher [aria-pressed=true]').innerText(),'Mùa 2')
+  assert.equal(await p.locator('.switcher [aria-pressed=true]').innerText(),'Mùa 2 · 12 tập')
   assert.equal(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth),true)
   // Addresses, Back and long episode lists.
   await p.keyboard.press('Escape')

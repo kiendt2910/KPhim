@@ -1,3 +1,4 @@
+import {typoPatterns} from '../lib/suggestions.js'
 import {neon} from '@neondatabase/serverless'
 import {norm} from '../lib/catalog.js'
 import {genres} from '../lib/labels.js'
@@ -35,6 +36,35 @@ export default async function handler(req,res){
     and exists(select 1 from movie_sources s where s.movie_id=m.id and s.provider in ('vod','vs'))
     then split_part(m.identity_key,':',4)::int end) as part,
    case when m.identity_key like 'source:%' then split_part(m.identity_key,':',2) end as unresolved`
+  if(req.query.home==='1'){
+   // Scan and sort lightweight candidate IDs once, then load metadata only for the shelf picks.
+   const rows=await sql`with eligible as materialized (
+    select m.id,m.data->>'kind' kind,string_to_array(m.data->>'country',', ') countries,
+     (m.data->>'kind'='Hoạt hình' or c.genres @> array['Hoạt hình']::text[]) animated,
+     substring(m.data->>'year' from '^[0-9]{4}$') yr,m.modified
+    from movies m left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
+    where m.playable and m.data->>'adult' is null
+   ), picks as (
+    select shelf,p.id,p.yr,p.modified from unnest(array['Phim lẻ','Phim bộ','TV Shows','Anime','Cartoon','Hàn Quốc','Nhật Bản']) as shelves(shelf)
+    cross join lateral (
+     select id,yr,modified from eligible where case
+      when shelf='Anime' then animated and 'Nhật Bản'=any(countries)
+      when shelf='Cartoon' then animated and cardinality(countries)>0 and not ('Nhật Bản'=any(countries))
+      when shelf in ('Hàn Quốc','Nhật Bản') then shelf=any(countries)
+      else kind=shelf end
+     order by yr desc nulls last,modified desc,id limit 20
+    ) p
+   )
+   select p.shelf,m.id,m.playable,c.genres,${seriesFields},
+    jsonb_build_object('name',data->>'name','kind',data->>'kind','year',data->>'year','image',data->>'image',
+     'poster',data->>'poster','progress',data->>'progress','country',data->>'country','genre',data->>'genre',
+     'original',data->>'original','imdb',data->>'imdb','duration',data->>'duration') as data
+   from picks p join movies m on m.id=p.id
+   left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
+   order by p.yr desc nulls last,p.modified desc,p.id`
+   res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=1800')
+   return res.json({rows})
+  }
   if(req.query.spotlight==='1'){
    const fields=sql`m.id,m.playable,m.modified,c.genres,${seriesFields},
     jsonb_build_object('name',m.data->>'name','kind',m.data->>'kind','year',m.data->>'year',
@@ -71,11 +101,8 @@ export default async function handler(req,res){
   // Every word may match a different field; the compact form lets "spiderman" find "spider man".
   const find=(match,score)=>{
    const where=parts?sql`${family}=(select ${family} from movies m left join catalog_meta c on c.movie_id=m.id where m.id=${parts})`:
-   selected.length?sql`m.id=any(${selected}::int[])`:sql`${filters} and ${match}`
+   selected.length?sql`m.id=any(${selected}::int[])`:sql`m.playable and ${filters} and ${match}`
   const sort=single?'':String(req.query.sort||'new')
-  const familyYear=sort==='new'?sql`substring(m.data->>'year' from '^[0-9]{4}$') desc nulls last,`:
-   sort==='old'?sql`substring(m.data->>'year' from '^[0-9]{4}$') nulls last,`:sql``
-  const rank=single?sql`1`:sql`row_number() over(partition by coalesce(${family},m.id::text) order by ${familyYear} (m.identity_key like 'source:%'),c.part,m.playable desc,m.id)`
   const orders=new Map([
    ['updated',sql`p.modified desc,p.id`],['earliest',sql`p.modified,p.id`],
    ['new',sql`p.release_year desc nulls last,p.modified desc,p.id`],
@@ -92,15 +119,15 @@ export default async function handler(req,res){
    where day between (now() at time zone 'Asia/Ho_Chi_Minh')::date-6 and (now() at time zone 'Asia/Ho_Chi_Minh')::date
    group by movie_id) weekly on weekly.movie_id=m.id`:sql``
   return sql`with ranked as (
-    select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part,${rank} as rn ${extra}
+    select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part ${extra}
     from movies m left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
     ${popularity}
     where m.data->>'adult' is null and ${where}
    ), picks as (
-    select * from ranked p where p.rn=1 order by ${order}
+    select * from ranked p order by ${order}
     limit ${parts?500:selected.length||41} offset ${single?0:index*40}
    )
-   select m.id,m.playable,c.genres,${seriesFields},jsonb_build_object('name',data->>'name','kind',data->>'kind',
+   select m.id,m.playable,c.genres,${parts?sql`array(select distinct s.provider from movie_sources s where s.movie_id=m.id order by s.provider) as providers,`:sql``}${seriesFields},jsonb_build_object('name',data->>'name','kind',data->>'kind',
     'year',data->>'year','image',data->>'image','poster',data->>'poster','progress',data->>'progress',
     'country',data->>'country','genre',data->>'genre','original',data->>'original',
     'imdb',data->>'imdb','media',split_part(m.identity_key,':',2),'duration',data->>'duration') as data
@@ -113,11 +140,12 @@ export default async function handler(req,res){
    sql`case when ${text}='' then 0 when strpos(m.search_text,${text})=1 then 2 when strpos(' '||m.search_text,' '||${text})>0 then 1 else 0 end`)
   let fuzzy=false
   if(!rows.length&&!single&&!index&&text.length>=4){
-   // Needs scripts/search.sql. 42883 means the extension is not installed yet.
-   try{
-    rows=(await find(sql`word_similarity(${text},m.search_text)>=0.5`,sql`word_similarity(${text},m.search_text)`)).slice(0,24)
+   // One missing, swapped, extra or mistyped character in a normalized title.
+   const patterns=typoPatterns(text)
+   if(patterns.length){
+    rows=(await find(sql`(' '||m.search_text||' '||coalesce(c.aliases,'')) like any(${patterns}::text[])`,sql`1`)).slice(0,24)
     fuzzy=rows.length>0
-   }catch(e){if(e.code!=='42883')throw e}
+   }
   }
   for(const row of rows)row.genres??=genres([row.data.genre])
   res.setHeader('Cache-Control',selected.length?'private, max-age=60':'public, s-maxage=900, stale-while-revalidate=1800')

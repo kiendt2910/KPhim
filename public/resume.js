@@ -98,6 +98,43 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
  screen.textContent='⛶'
  screen.onclick=()=>toggleMovieScreen(video)
  stage.append(screen)
+ const lock=document.createElement('button')
+ lock.type='button'
+ lock.className='movie-lock'
+ const icon=path=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'
+ screen.innerHTML=icon('M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5')
+ settings.querySelector('summary').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z')
+ stage.append(lock)
+ function setLocked(on){
+  settings.open=false
+  stage.classList.toggle('touch-locked',on)
+  video.controls=!on
+  lock.setAttribute('aria-pressed',String(on))
+  lock.title=on?'Mở khóa điều khiển':'Khóa điều khiển'
+  lock.setAttribute('aria-label',lock.title)
+  lock.innerHTML=icon('M5 10h14v11H5zM12 15v2M8 10V7a4 4 0 0 1 8 0'+(on?'v3':''))
+ }
+ setLocked(false)
+ lock.onclick=()=>setLocked(!stage.classList.contains('touch-locked'))
+ let landscape=false
+ function releaseOrientation(){
+  if(landscape)window.screen.orientation?.unlock?.()
+  landscape=false
+ }
+ document.addEventListener('fullscreenchange',async()=>{
+  if(document.fullscreenElement!==stage){
+   releaseOrientation()
+   setLocked(false)
+   return
+  }
+  if(!matchMedia('(pointer:coarse)').matches||!window.screen.orientation?.lock)return
+  try{
+   await window.screen.orientation.lock('landscape')
+   landscape=true
+   if(document.fullscreenElement!==stage)releaseOrientation()
+  }catch{ /* System rotation remains available on unsupported devices. */ }
+ },{signal})
+
  stage.prepend(video)
  frame.replaceWith(stage)
  video.addEventListener('pointerdown',()=>{settings.open=false})
@@ -133,6 +170,7 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
  }
  function dispose(){
   if(disposed)return
+  releaseOrientation()
   clearSubs?.()
   clearTimeout(idle)
   tools.remove()
@@ -211,7 +249,7 @@ async function toggleMovieScreen(player){
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return
  const player=document.querySelector('dialog[open] article :is(video,iframe[src]):not([hidden])')
- if(!player)return
+ if(!player||player.closest('.touch-locked'))return
  const key=e.key.toLowerCase()
  if(key==='f'){
   e.preventDefault()

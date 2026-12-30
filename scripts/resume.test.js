@@ -17,7 +17,7 @@ try{
    if(u.pathname==='/api/movies')return r.fulfill({json:{items:[1,2].map(n=>({name:'Tập '+n,url:urls[0],options:urls.map((url,i)=>({provider:'P'+i,url}))}))}})
    if(u.pathname==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:'Phim bộ'}}]}})
    if(u.pathname==='/api/catalog')return r.fulfill({json:[]})
-   if(['/','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js','/classics.js'].includes(u.pathname))
+   if(['/','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js'].includes(u.pathname))
     return r.fulfill({path:'public'+(u.pathname==='/'?'/index.html':u.pathname)})
   }
   if(!urls.includes(u.href))return r.abort()

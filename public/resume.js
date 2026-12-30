@@ -96,16 +96,20 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  const icon=path=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'
  movieScreenIcon(screen,false)
  settings.querySelector('summary').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z')
- stage.append(lock)
+ const wake=document.createElement('button')
+ wake.type='button';wake.className='movie-wake';wake.tabIndex=-1;wake.setAttribute('aria-label','Hiện điều khiển')
+ stage.append(wake,lock)
  let idle
  const isExpanded=()=>document.fullscreenElement===stage||stage.classList.contains('movie-expanded')||video.webkitDisplayingFullscreen===true
  function reveal(){
   const locked=stage.classList.contains('touch-locked')
   stage.classList.remove('idle')
-  video.controls=!locked
   clearTimeout(idle)
+  // The system fullscreen player owns its controls and does not relay web taps.
+  if(video.webkitDisplayingFullscreen===true){video.controls=true;return}
+  video.controls=!locked
   if(locked||(!video.paused||isExpanded())&&!settings.open)idle=setTimeout(()=>{
-   if(settings.open)return
+   if(settings.open||video.webkitDisplayingFullscreen===true)return
    stage.classList.add('idle')
    video.controls=false
   },5000)
@@ -148,7 +152,9 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
    settings.querySelector('summary').focus()
   }
  })
- stage.addEventListener('pointerdown',reveal,{signal})
+ wake.onclick=reveal
+ wake.addEventListener('touchend',event=>{event.preventDefault();reveal()},{passive:false,signal})
+ stage.addEventListener('pointerdown',event=>{if(event.target!==wake)reveal()},{signal})
  stage.addEventListener('pointermove',mouseMotion(reveal),{signal})
  stage.addEventListener('focusin',reveal,{signal})
  settings.addEventListener('toggle',reveal,{signal})
@@ -309,6 +315,7 @@ function attachMovieOverlay(container,host,exit){
   reveal()
  }
  wake.onclick=reveal
+ wake.addEventListener('touchend',event=>{event.preventDefault();reveal()},{passive:false})
  const activity=e=>{if(e.target!==wake)reveal()}
  const motion=mouseMotion(reveal)
  host.addEventListener('pointerdown',activity)

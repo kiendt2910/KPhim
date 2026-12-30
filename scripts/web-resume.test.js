@@ -29,6 +29,8 @@ try{
     return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{subtitles}})
    }
    if(u.hostname==='subs5.strem.io')return r.fulfill({headers:{'access-control-allow-origin':'*'},body:'1\n00:00:02,000 --> 00:00:12,000\n'+file.split('/').pop()})
+   if(u.hostname==='images.metahub.space')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="72"><text y="40">Popular</text></svg>'})
+   if(file==='/meta/movie/tt0241527.json')return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{meta:{id:'tt0241527',type:'movie',logo:'https://images.metahub.space/logo/medium/tt0241527/img'}}})
    if(u.hostname==='v3-cinemeta.strem.io')return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{meta:{id:'tt0168366',type:'series',imdbRating:'7.6'}}})
    if(u.hostname!=='fixture.test')return r.abort()
    if(file==='/api/login')return r.fulfill({json:width===390?{id:35,username:'member_example'}:{admin:true}})
@@ -50,7 +52,7 @@ try{
    ]}})
    if(file==='/api/library'&&u.searchParams.has('spotlight'))return r.fulfill({json:{rows:[
     {id:1000051,trend:2,recent:true,data:{name:'Newer',year:2026,kind:'Phim bộ'}},
-    {id:1000052,trend:1,recent:false,data:{name:'Popular',year:2020,kind:'Phim lẻ'}}
+    {id:1000052,trend:1,recent:false,data:{name:'Popular',imdb:'tt0241527',year:2020,kind:'Phim lẻ'}}
    ]}})
    if(file==='/api/library'&&u.searchParams.has('home'))return r.fulfill({json:{rows:['Anime','Cartoon','Hàn Quốc','Nhật Bản'].map((shelf,i)=>({id:1000090+i,shelf,data:{name:shelf,kind:'Phim bộ'}}))}})
    if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
@@ -66,8 +68,11 @@ try{
   assert.match(await notice.innerText(),/cá nhân.*không nhằm mục đích thương mại.*nhiều nguồn.*không cổ súy hoạt động cá độ/)
   assert.ok(await notice.evaluate(el=>{
    const text=el.querySelector('span').getBoundingClientRect()
-   return text.top>=document.querySelector('header').getBoundingClientRect().bottom&&text.bottom<=document.querySelector('.hero').getBoundingClientRect().top&&el.scrollWidth<=el.clientWidth
+   return el.closest('footer')&&text.top>=document.querySelector('.hero').getBoundingClientRect().bottom&&el.scrollWidth<=el.clientWidth
   }))
+  assert.equal(await p.locator('main #sort').count(),0)
+  assert.equal(await p.locator('.primary-nav button').count(),5)
+  assert.equal(await p.locator('.hero').evaluate(h=>h.getBoundingClientRect().top),0)
   await p.click('#accountToggle')
   assert.equal(await p.locator('#adminLink').isVisible(),width===1440)
   assert.ok(await p.locator('#logout').isVisible())
@@ -76,16 +81,26 @@ try{
   assert.equal(await p.locator('#accountPanel').isVisible(),false)
   for(const title of ['Phim Hàn Quốc','Phim Nhật Bản','Anime Vietsub','Cartoon · Hoạt hình quốc tế'])
    await p.getByRole('heading',{name:title,exact:true}).waitFor()
-  assert.equal(await p.locator('.hero h1').innerText(),'Popular')
+  await p.locator('.hero h1 img[alt="Popular"]').waitFor()
+  await p.click('.hero [data-direction="1"]')
+  assert.equal(await p.locator('.hero h1').innerText(),'Newer')
+  await p.click('.hero [data-direction="-1"]')
   assert.deepEqual(await p.locator('main section:first-of-type .card strong').allTextContents(),['Popular','Newer'])
+  if(width===1440){
+   await p.locator('.trending-shelf .card').first().hover()
+   await p.locator('.film-preview .quick').waitFor()
+   await p.keyboard.press('Escape')
+   assert.equal(await p.locator('.film-preview').count(),0)
+  }
   await p.getByRole('link',{name:'Xem tất cả Phim Hàn Quốc'}).click()
   await p.waitForSelector('#matches .card')
   assert.equal(new URLSearchParams(new URL(p.url()).hash.split('?')[1]).get('quoc-gia'),'Hàn Quốc')
-  await p.locator('nav button[data-kind="Anime"]:visible').click()
+  if(width===390)await p.locator('nav button[data-kind="Anime"]:visible').click()
+  else await p.locator('.filters button:text-is("Anime")').click()
   assert.deepEqual(errors,[])
   await p.waitForSelector('#matches .card')
   assert.equal(await p.locator('.page h2').innerText(),'Anime')
-  assert.equal(await p.locator('nav:visible button.active').innerText(),'Anime')
+  assert.equal(await p.locator('nav:visible button.active').innerText(),width===390?'Anime':'Thể loại')
   await p.goto('https://fixture.test/#/tim?q=pokemon')
   await p.waitForSelector('.result-score.rated')
   const results=p.locator('#matches .result-row')

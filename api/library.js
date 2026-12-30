@@ -1,3 +1,4 @@
+import {metadata,decorate,chart,identity} from '../lib/metadata.js'
 import {typoPatterns} from '../lib/suggestions.js'
 import {neon} from '@neondatabase/serverless'
 import {norm} from '../lib/catalog.js'
@@ -14,18 +15,23 @@ export default async function handler(req,res){
  const genre=String(req.query.genre||'').slice(0,64)
  const country=String(req.query.country||'').slice(0,64)
  const year=String(req.query.year||'').slice(0,4)
- const type=kinds.includes(kind)?kind:''
+ const type=kind!=='Hoạt hình'&&kinds.includes(kind)?kind:''
  const selected=String(ids||'').split(',').filter(s=>/^\d{7,9}$/.test(s)).slice(0,100).map(Number)
  const parts=Number(familyOf)
  if(familyOf!==undefined&&(!Number.isSafeInteger(parts)||parts<1000000||parts>2147483647))return res.status(400).end()
  try{
+  if(req.query.metadata){
+   const ids=String(req.query.metadata).split(',').filter(v=>/^\d{7,9}$/.test(v)).slice(0,6).map(Number)
+   res.setHeader('Cache-Control','private, max-age=300')
+   return res.json({rows:await metadata(sql,ids,true)})
+  }
   if(req.query.facets==='1'){
    const [values]=await sql`select
-    array(select distinct unnest(genres) from catalog_meta order by 1) genres,
+    array(select unnest(genres) from catalog_meta union select jsonb_array_elements_text(payload->'genres') from kphim_metadata order by 1) genres,
     array(select name from countries order by name) countries,
     array(select distinct data->>'year' from movies where data->>'year' ~ '^(19|20)[0-9]{2}$' order by 1 desc) years`
    res.setHeader('Cache-Control','public, s-maxage=3600')
-   return res.json(values)
+   values.genres=genres(values.genres);return res.json(values)
   }
   // Group by the show ID only. An unresolved source retains its own movie ID and episodes.
   const family=sql`case when m.identity_key like 't:tv:%' then 'tv:'||split_part(m.identity_key,':',3)
@@ -63,19 +69,29 @@ export default async function handler(req,res){
    left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
    order by p.yr desc nulls last,p.modified desc,p.id`
    res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=1800')
-   return res.json({rows})
+   return res.json({rows:await decorate(sql,rows)})
   }
   if(req.query.spotlight==='1'){
    const fields=sql`m.id,m.playable,m.modified,c.genres,${seriesFields},
     jsonb_build_object('name',m.data->>'name','kind',m.data->>'kind','year',m.data->>'year',
      'image',m.data->>'image','poster',m.data->>'poster','progress',m.data->>'progress','country',m.data->>'country',
-     'genre',m.data->>'genre','original',m.data->>'original','description',m.data->>'description','duration',m.data->>'duration') as data`
-   const [movies,series,recent,weekly]=await Promise.all([trendingIds('movie'),trendingIds('series'),sql`select ${fields} from movies m
+     'imdb',m.data->>'imdb','media',split_part(m.identity_key,':',2),'genre',m.data->>'genre','original',m.data->>'original','description',m.data->>'description','duration',m.data->>'duration') as data`
+   const top=chart(sql).catch(()=>[])
+   const [ranking,recent,weekly]=await Promise.all([top,sql`select ${fields} from movies m
     left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
     where m.playable and m.data->>'adult' is null
     order by substring(m.data->>'year' from '^[0-9]{4}$') desc nulls last,m.modified desc,m.id limit 32`,sql`select ${fields},w.starts from (select movie_id,sum(starts) as starts from movie_view_daily where day between (now() at time zone 'Asia/Ho_Chi_Minh')::date-6 and (now() at time zone 'Asia/Ho_Chi_Minh')::date group by movie_id having sum(starts)>0) w join movies m on m.id=w.movie_id left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key where m.playable and m.data->>'adult' is null order by w.starts desc,m.modified desc,m.id limit 12`.catch(()=>[])])
    let trending=[]
-   if(movies.length||series.length)try{
+   if(ranking.length){
+    const matches=await sql`select ${fields},m.identity_key from movies m
+     left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
+     where m.playable and m.data->>'adult' is null and m.identity_key like 't:%'
+      and (split_part(m.identity_key,':',2)||'/'||split_part(m.identity_key,':',3))=any(${ranking}::text[])
+     order by part desc nulls last,m.modified desc,m.id`
+    trending=ranking.map(k=>matches.find(r=>identity(r.identity_key)===k)).filter(Boolean).map(({identity_key,...r},i)=>({...r,trend:i+1}))
+   }
+   if(!trending.length)try{
+    const [movies,series]=await Promise.all([trendingIds('movie'),trendingIds('series')])
     const matches=await sql`select ${fields},m.data->>'imdb' as imdb,split_part(m.identity_key,':',2) as chart_type from movies m
      left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
      where m.playable and m.data->>'adult' is null
@@ -88,14 +104,16 @@ export default async function handler(req,res){
    for(const r of trending)selected.set(r.id,{...selected.get(r.id),...r,recent:selected.has(r.id)})
    for(const r of weekly)selected.set(r.id,{...r,...selected.get(r.id),starts:r.starts,recent:selected.get(r.id)?.recent===true})
    res.setHeader('Cache-Control',trending.length?'public, s-maxage=300, stale-while-revalidate=60':'public, s-maxage=60')
-   return res.json({rows:[...selected.values()],trackingEnabled:true})
+   return res.json({rows:await decorate(sql,[...selected.values()]),trackingEnabled:true})
   }
   const single=parts||selected.length
+  const animation=sql`(m.data->>'kind'='Hoạt hình' or c.genres && array['Hoạt hình','Anime','Animation','Cartoon']::text[] or jsonb_exists(cm.payload->'genres','Hoạt hình'))`
   const filters=sql`(${type}='' or m.data->>'kind'=${type})
-   ${kind==='Cartoon'?sql`and m.playable and coalesce(m.data->>'country','')<>'' and not ('Nhật Bản'=any(string_to_array(m.data->>'country',', '))) and (m.data->>'kind'='Hoạt hình' or c.genres @> array['Hoạt hình']::text[])`:sql``}
+   ${kind==='Hoạt hình'?sql`and ${animation}`:sql``}
+   ${kind==='Cartoon'?sql`and m.playable and coalesce(m.data->>'country','')<>'' and not ('Nhật Bản'=any(string_to_array(m.data->>'country',', '))) and ${animation}`:sql``}
    ${kind==='Anime'?sql`and m.playable and 'Nhật Bản'=any(string_to_array(m.data->>'country',', '))
-    and (m.data->>'kind'='Hoạt hình' or c.genres @> array['Hoạt hình']::text[])`:sql``}
-   and (${genre}='' or c.genres @> array[${genre}]::text[])
+    and ${animation}`:sql``}
+   ${genre==='Hoạt hình'?sql`and ${animation}`:sql`and (${genre}='' or c.genres @> array[${genre}]::text[] ${genre?sql`or jsonb_exists(cm.payload->'genres',${genre}::text)`:sql``})`}
    and (${country}='' or string_to_array(m.data->>'country',', ') @> array[${country}]::text[])
    and (${year}='' or m.data->>'year'=${year})`
   // Every word may match a different field; the compact form lets "spiderman" find "spider man".
@@ -121,13 +139,14 @@ export default async function handler(req,res){
   return sql`with ranked as (
     select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part ${extra}
     from movies m left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
+    ${genre||['Anime','Cartoon','Hoạt hình'].includes(kind)?sql`left join kphim_metadata cm on cm.slot=m.id%8192 and cm.movie_id=m.id and cm.identity_key=m.identity_key`:sql``}
     ${popularity}
     where m.data->>'adult' is null and ${where}
    ), picks as (
-    select * from ranked p order by ${order}
+    select *,count(*) over() as total from ranked p order by ${order}
     limit ${parts?500:selected.length||41} offset ${single?0:index*40}
    )
-   select m.id,m.playable,c.genres,${parts?sql`array(select distinct s.provider from movie_sources s where s.movie_id=m.id order by s.provider) as providers,`:sql``}${seriesFields},jsonb_build_object('name',data->>'name','kind',data->>'kind',
+   select p.total,m.id,m.playable,c.genres,${parts?sql`array(select distinct s.provider from movie_sources s where s.movie_id=m.id order by s.provider) as providers,`:sql``}${seriesFields},jsonb_build_object('name',data->>'name','kind',data->>'kind',
     'year',data->>'year','image',data->>'image','poster',data->>'poster','progress',data->>'progress',
     'country',data->>'country','genre',data->>'genre','original',data->>'original',
     'imdb',data->>'imdb','media',split_part(m.identity_key,':',2),'duration',data->>'duration') as data
@@ -147,8 +166,8 @@ export default async function handler(req,res){
     fuzzy=rows.length>0
    }
   }
-  for(const row of rows)row.genres??=genres([row.data.genre])
+  for(const row of rows)row.genres=genres([...(row.genres||[]),row.data.genre])
   res.setHeader('Cache-Control',selected.length?'private, max-age=60':'public, s-maxage=900, stale-while-revalidate=1800')
-  res.json({fuzzy,rows:single?rows:rows.slice(0,40),more:!single&&rows.length>40})
+  res.json({fuzzy,total:fuzzy?rows.length:Number(rows[0]?.total||0),rows:await decorate(sql,single?rows:rows.slice(0,40)),more:!single&&rows.length>40})
  }catch(e){console.warn('Library unavailable',e.code);res.status(503).json({error:'Library unavailable'})}
 }

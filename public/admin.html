@@ -1,16 +1,29 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Quản trị thành viên · KPhim</title>
 <style>
-:root{color-scheme:dark;font:16px/1.5 system-ui;color:#f6f7fb;background:#101115}
+:root{color-scheme:dark;font:16px/1.5 system-ui;color:#f6f7fb;background:#0a0a0c}
 *{box-sizing:border-box}body{max-width:1000px;margin:auto;padding:24px clamp(16px,4vw,46px) 60px}
 header,.line,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}
 a{color:#ddd;text-decoration:none}b{font-size:22px;color:#ff4955}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:32px 0 18px}h2{font-size:20px;margin:0}
-section{background:#1b1d24;border:1px solid #ffffff14;border-radius:18px;padding:20px;margin:16px 0}
+section{background:#18181d;border:1px solid #ffffff14;border-radius:18px;padding:20px;margin:16px 0}
 p,small,label{color:#babfcf;font-size:14px}button,input,select{font:inherit;color:inherit;border:1px solid #ffffff20;background:#292c36;padding:10px 14px;border-radius:10px;min-height:44px;max-width:100%}
 button{cursor:pointer;font-size:14px;font-weight:600}button:hover{background:#414555}button:disabled{opacity:.6}#generate{background:white;color:#13151a}
 .line{border-top:1px solid #ffffff14;margin-top:14px;padding-top:14px;overflow-wrap:anywhere}.line strong{display:block}.blocked{color:#ffabb0}
-input{width:100%;margin:6px 0 10px}#result{padding-top:16px}#notice{color:#ffd9ac}#search{width:240px;margin:0}
-#logo{display:inline-flex;align-items:center;gap:2px;font:900 25px system-ui;letter-spacing:-1px;text-decoration:none;color:#fff}#logo svg{color:#ef233c}</style>
+input{font-size:16px;width:100%;margin:6px 0 10px}#result{padding-top:16px}#notice{color:#ffd9ac}#search{width:240px;margin:0}
+#logo{display:inline-flex;align-items:center;gap:2px;font:900 25px system-ui;letter-spacing:-1px;text-decoration:none;color:#fff}#logo svg{color:#ef233c}
+:focus-visible{outline:2px solid #ff939b;outline-offset:3px}
+body>header a{min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:600px){
+ body{padding-top:8px}
+ body>header{position:sticky;top:0;z-index:1;padding:6px 0;background:#101115ee;backdrop-filter:blur(12px);border-bottom:1px solid #ffffff1a}
+ body>header a:last-child{font-size:14px}
+ h1{margin:20px 0 12px}
+ section{padding:14px}
+ #search{width:100%}
+ .actions{width:100%}
+ .actions button{flex:1 1 auto}
+}
+</style>
 <header><a href="/" id="logo" aria-label="KPhim, trang chủ"><svg viewBox="0 0 32 34" width="31" fill="currentColor"><path d="M1 1h7v13L21 1h10L16 16l15 17H21L8 19v14H1z"/><path fill="#fff" d="M22 12l9 5-9 5z"/></svg>PHIM</a><a href="/">← Về trang chủ</a></header>
 <h1>Quản trị thành viên</h1>
 <section><h2>Tạo lời mời</h2><p>Mỗi mã chỉ tạo được một tài khoản. Hãy gửi riêng cho người được mời.</p>

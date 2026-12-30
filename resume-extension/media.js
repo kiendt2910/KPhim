@@ -2,6 +2,27 @@
 // are replaced and no video URLs, cookies or credentials are read.
 const app='https://kphim-vietsub.vercel.app'
 if(parent!==window&&parent===top&&location.ancestorOrigins[0]===app){
+ // Only an explicit, continuously visible connection message can trigger fallback.
+ if(location.origin==='https://playembed.vip'){
+  let since=0
+  const stop=()=>clearInterval(timer)
+  const timer=setInterval(()=>{
+   if(document.hidden){since=0;return}
+   if([...document.querySelectorAll('video')].some(v=>v.readyState>=2||v.currentTime>0))return stop()
+   const waiting=document.body?.innerText.split('\n').some(line=>/^Đang kết nối luồng phát[.…]*$/i.test(line.trim()))
+   if(!waiting){since=0;return}
+   since||=performance.now()
+   if(performance.now()-since>=20000){
+    stop()
+    parent.postMessage({channel:'kphim-vod-stalled-1'},app)
+   }
+  },1000)
+  for(const event of ['playing','loadeddata','canplay'])document.addEventListener(event,e=>{
+   if(e.target instanceof HTMLVideoElement)stop()
+  },true)
+  document.addEventListener('visibilitychange',()=>{since=0})
+  window.addEventListener('pagehide',stop,{once:true})
+ }
  let video,ready=false,target=0,restored=false,last=0,deadline=0
  function send(type){
   parent.postMessage({channel:'kphim-time-1',type,time:video.currentTime,duration:video.duration},app)

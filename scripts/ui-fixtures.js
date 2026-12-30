@@ -6,7 +6,7 @@ const fixture=part=>({id:1000100+part,part,family:'tv:demo',label:'Bộ kiểm t
  data:{name:'Cùng tên (Phần '+part+')',kind:'Phim bộ',year:2020+part,progress:'12 tập'}})
 const browser=await chromium.launch({channel:'chrome'})
 try{
- await Promise.all([1440,390,320].map(async width=>{
+ await Promise.all([1440,1024,768,390,320].map(async width=>{
   const p=await browser.newPage({reducedMotion:"reduce",viewport:{width,height:860}})
   p.setDefaultTimeout(5000)
   const errors=[]
@@ -68,6 +68,36 @@ try{
   })
   console.log(width,'hero next/back + row scroll ms',latency)
   assert.ok(latency<1000)
+  if(width<=700){
+   const nav=p.locator('.mobile-nav')
+   const tabs=nav.locator('button')
+   const selected=()=>nav.locator('[aria-current=page]').allTextContents()
+   assert.equal(await tabs.count(),5)
+   assert.ok(await p.evaluate(()=>document.querySelector('.dots button:last-child').getBoundingClientRect().right<=document.querySelector('.hero-controls').getBoundingClientRect().left))
+   assert.ok(await p.locator('.hero .dots button').evaluateAll(buttons=>buttons.every(b=>b.offsetWidth>=44)))
+   assert.ok(await tabs.evaluateAll(btns=>btns.every(b=>{
+    const r=b.getBoundingClientRect()
+    return r.width>=44&&r.height>=44&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&b.scrollWidth<=b.clientWidth
+   })))
+   assert.ok(await nav.evaluate(el=>Math.abs(el.lastElementChild.getBoundingClientRect().right-el.getBoundingClientRect().right)<8))
+   for(const name of ['Anime','Khám phá','Thư viện','Lịch sử','Trang chủ']){
+    await nav.getByRole('button',{name,exact:true}).click()
+    assert.deepEqual(await selected(),[name])
+   }
+   await nav.getByRole('button',{name:'Thư viện'}).click()
+   await p.click('.no-results button')
+   await p.click('[data-filter="TV Shows"]')
+   assert.ok(await p.locator('.filters .selected').evaluate(el=>el.getBoundingClientRect().right<=innerWidth))
+   await nav.getByRole('button',{name:'Trang chủ'}).click()
+   await p.click('#search')
+   assert.deepEqual(await selected(),['Khám phá'])
+   await p.goBack()
+   await nav.locator('[aria-current=page]:text("Trang chủ")').waitFor()
+  }
+  if(width>700){
+   assert.ok(await p.locator('.mobile-nav').isHidden())
+   assert.ok(await p.locator('.primary-nav').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  }
   await p.click('#search')
   assert.equal(await p.inputValue('#sort'),'new')
   const changed=p.waitForRequest(r=>r.url().includes('sort=old'))
@@ -91,6 +121,7 @@ try{
   await p.waitForSelector('#pager button:text("Tải thêm phim")')
   assert.equal(await p.locator('#total').innerText(),'2 kết quả')
   await p.waitForSelector('.result-score:text("92%")')
+  assert.ok(await p.locator('.result-score').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   await p.click('#pager button')
   await p.waitForSelector('#matches .result-row >> nth=1')
   assert.equal(await p.locator('#matches .result-row').count(),2)

@@ -84,7 +84,7 @@ function filterBar(){
  const kinds=['Tất cả','Phim lẻ','Phim bộ','Anime','Cartoon','Hoạt hình','TV Shows']
  const names={Cartoon:'Hoạt hình ngoài Nhật','Hoạt hình':'Mọi hoạt hình'}
  const pills=kinds.map(k=>'<button data-filter="'+k+'" aria-pressed="'+(filter===k)+'" class="'+(filter===k?'selected':'')+'"'+(k==='Anime'?' title="Hoạt hình Nhật Bản"':'')+'>'+(names[k]||k)+'</button>').join('')
- return '<div class="tools-row"><input type="search" aria-label="Tên phim hoặc thể loại" placeholder="Tìm tên phim, bộ sưu tập…">'+sortControl()+facetControls()+'</div><div class="kind-row"><div class="filters">'+pills+'</div><button hidden id="clearFilters" aria-label="Xóa bộ lọc"></button><output id="total"></output></div>'
+ return '<div class="tools-row"><input type="search" aria-label="Tên phim hoặc thể loại" placeholder="Tìm tên phim, bộ sưu tập…">'+sortControl()+facetControls()+'</div><div class="kind-row"><div class="filters" role="group" aria-label="Định dạng phim">'+pills+'</div><button hidden id="clearFilters" aria-label="Xóa bộ lọc"></button><output id="total"></output></div>'
 }
 function resetBrowse(){
  query='';filter='Tất cả';clearFacets();sortMode=defaultSort();render()
@@ -411,7 +411,7 @@ function startHeroTimer(){
  if(page||matchMedia('(prefers-reduced-motion: reduce)').matches)return
  heroTimer=setInterval(()=>{
   const el=$('.hero')
-  if(page||!el||modal.open||document.hidden||heroTouch||el.querySelector(':focus-visible'))return
+  if(page||!el||modal.open||document.hidden||heroTouch||el.matches(':focus-within')||el.getBoundingClientRect().bottom<=0)return
   const picks=highlights.slice(0,5)
   if(picks.length>1)featureAt((hero+1)%picks.length,true)
  },5000)
@@ -431,6 +431,24 @@ main.addEventListener('touchend',e=>{
 main.addEventListener('touchcancel',()=>{heroTouch=null},{passive:true})
 
 let catalogPending=true,refreshCatalog
+const wideNav=matchMedia('(min-width:851px)')
+wideNav.addEventListener('change',updateNavigation)
+function updateNavigation(){
+ for(const [selector,active] of [['#search',page===4],['#profile',page===3]]){
+  const control=$(selector)
+  if(active)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current')
+ }
+ document.querySelectorAll('nav button').forEach(b=>{
+  const kind=b.dataset.kind
+  const target=Number(b.dataset.page)
+  const mobile=!!b.closest('.mobile-nav')
+  const separate=mobile?filter==='Anime':wideNav.matches&&['Phim bộ','Phim lẻ'].includes(filter)
+  const active=page===4?mobile&&target===1&&!kind:target===page&&(page!==1||(kind?separate&&filter===kind:!separate))
+  b.classList.toggle('active',active)
+  if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
+  b.onclick=()=>go(target,kind)
+ })
+}
 function render(){
  hidePreview()
  ratingObserver?.disconnect()
@@ -438,22 +456,25 @@ function render(){
  clearInterval(heroTimer)
  clearTimeout(searchTimer)
  searchRequest?.abort()
- document.querySelectorAll('nav button').forEach(b=>{
-  const kind=b.dataset.kind
-  const target=Number(b.dataset.page??[...b.parentNode.children].indexOf(b))
-  const mobile=!!b.closest('.mobile-nav')
-  const active=(target===page||(mobile&&target===1&&page===4))&&(page!==1||(kind?filter===kind:!(mobile?['Anime']:['Phim bộ','Phim lẻ']).includes(filter)))
-  b.classList.toggle('active',active)
-  if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
-  b.onclick=()=>go(Number(b.dataset.page??[...b.parentNode.children].indexOf(b)),kind)
- })
+ updateNavigation()
+
  if(page){
  const browsing=page===1||page===4
  const heading=['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim','Engsub'][page]
  main.innerHTML='<div class="page"><h2>'+heading+'</h2>'+(browsing?filterBar():sortControl()+(page===5?'<input type="search" placeholder="Tên phim">':''))+'<div id="results"></div></div>'
  if(page===1&&['Anime','Cartoon'].includes(filter))$('.page h2').textContent=filter==='Anime'?'Anime':'Hoạt hình ngoài Nhật'
  $('#sort').onchange=e=>{sortMode=e.target.value;fill()}
- document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()})
+ const pills=$('.kind-row .filters')
+ if(pills){
+  const current=pills.querySelector('[aria-pressed=true]')
+  if(current&&current.offsetLeft+current.offsetWidth>pills.clientWidth)
+   pills.scrollLeft=current.offsetLeft-(pills.clientWidth-current.offsetWidth)/2
+  for(const b of pills.querySelectorAll('button'))b.onclick=()=>{
+   filter=b.dataset.filter
+   render()
+   $('.filters [aria-pressed=true]')?.focus({preventScroll:true})
+  }
+ }
  const fill=(late=false)=>{
  if(browsing){
   const count=Object.values(facets).filter(Boolean).length+Number(filter!=='Tất cả')+Number(!!query.trim())
@@ -494,9 +515,10 @@ function render(){
    searchTimer=setTimeout(()=>browse(0),query.trim()?240:0)
   return
  }
- $('#results').innerHTML=ids.length?cards(ids,true):'<p>'+({2:'Bạn chưa lưu phim nào.',3:'Bạn chưa xem phim nào.'}[page]||'Không tìm thấy phim phù hợp.')+'</p>'
+ const empty=page===2?'Bạn chưa lưu phim nào.':'Bạn chưa xem phim nào.'
+ $('#results').innerHTML=ids.length?cards(ids,true):'<div class="no-results"><strong>'+empty+'</strong><button onclick="go(1)">Khám phá phim</button></div>'
  }
- if([1,4,5].includes(page)){refreshCatalog=()=>fill(true);if(page!==5)mountFacets(fill);const input=$('input');input.value=query;input.oninput=()=>{query=input.value;fill()};if(page===4&&!modal.open)input.focus()}
+ if([1,4,5].includes(page)){refreshCatalog=()=>fill(true);if(page!==5)mountFacets(fill);const input=$('input');input.value=query;input.oninput=()=>{query=input.value;fill()};if(page===4&&!modal.open&&!matchMedia('(min-width:701px) and (pointer:coarse)').matches)input.focus()}
  fill();return
  }
  const picks=highlights.slice(0,5)
@@ -976,6 +998,16 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   if(options.some(o=>o.url!==selected.url&&!failed.has(o.url))){
    const skip=document.createElement('button')
    skip.textContent='Thử nguồn kế tiếp'
+   const vs=options.findIndex(o=>o.provider==='VSMOV'&&!failed.has(o.url))
+   if(vs>=0){
+    const origin=new URL(selected.url).origin
+    window.addEventListener('message',event=>{
+     if(event.origin!==origin||event.source!==frame.contentWindow||event.data?.channel!=='kphim-vod-stalled-1')return
+     if(!modal.open||!frame.isConnected||current!==i||document.hidden)return
+     failed.add(selected.url)
+     stream(i,n,vs,failed)
+    },{signal:controller.signal})
+   }
    skip.onclick=fail
    recovery.append(skip)
   }

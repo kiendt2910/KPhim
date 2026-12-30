@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KPhim · Giữ vị trí xem",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Ghi nhớ thời gian của từng tập khi đổi trình phát trên KPhim. Dữ liệu chỉ lưu trên máy.",
   "content_scripts": [
     {

@@ -8,19 +8,23 @@ try{
  const p=await ctx.newPage()
  p.setDefaultTimeout(6500)
  const app='https://kphim-vietsub.vercel.app'
+ let vodCase=''
  const urls=['https://player.phimapi.com/player/?url=fixture','https://v1.streamvsmov.com/video/fixture','https://playembed.vip/player/fixture/sub']
  await p.route('**/*',async r=>{
   const u=new URL(r.request().url())
   if(u.origin===app){
    if(u.pathname==='/api/login')return r.fulfill({json:{admin:true}})
    if(u.pathname==='/api/movies'&&u.searchParams.has('check'))return r.fulfill({json:{state:'available'}})
+   if(vodCase&&u.pathname==='/api/movies')return r.fulfill({json:{items:[1,2].map(n=>({name:'Tập '+n,url:urls[2],options:[{provider:'VodPhim',url:urls[2]},{provider:'VSMOV',url:urls[1]}]}))}})
    if(u.pathname==='/api/movies')return r.fulfill({json:{items:[1,2].map(n=>({name:'Tập '+n,url:urls[0],options:urls.map((url,i)=>({provider:'P'+i,url}))}))}})
    if(u.pathname==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:'Phim bộ'}}]}})
    if(u.pathname==='/api/catalog')return r.fulfill({json:[]})
    if(['/','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js'].includes(u.pathname))
     return r.fulfill({path:'public'+(u.pathname==='/'?'/index.html':u.pathname)})
   }
+  if(vodCase)u.searchParams.delete('t')
   if(!urls.includes(u.href))return r.abort()
+  if(vodCase==='waiting'&&u.href===urls[2])return r.fulfill({contentType:'text/html; charset=utf-8',body:'<p>Đang kết nối luồng phát...</p>'})
   // Silent, seekable local media. No requests go to any provider.
   await r.fulfill({contentType:'text/html',body:`<video controls></video><script>
    const len=8000*180,b=new ArrayBuffer(44+len),d=new DataView(b)
@@ -60,4 +64,27 @@ try{
  await p.waitForSelector('.providers button[aria-pressed=true]:text("P0")')
  await check(71.25)
  console.log('PASS manual switch, isolated episodes, automatic fallback',await video().evaluate(v=>v.currentTime))
+ vodCase='waiting'
+ await p.goto(app+'/?vod#/tim?phim=m1000011&tap=2')
+ await p.click('.resume-choice button:text("Xem tiếp")')
+ await p.waitForSelector('.providers [aria-pressed=true]:text("VodPhim")')
+ await p.frameLocator('article iframe').getByText('Đang kết nối luồng phát...').waitFor()
+ await p.waitForSelector('.providers [aria-pressed=true]:text("VSMOV")',{timeout:30000})
+ assert.match(await p.locator('article strong').first().innerText(),/Tập 2/)
+ vodCase='ready'
+ await p.click('button:text("VodPhim ·")')
+ await video().evaluate(async v=>{
+  const line=document.createElement('p')
+  line.textContent='Đang kết nối luồng phát...'
+  document.body.append(line)
+  v.muted=true
+  await v.play()
+ })
+ await video().evaluate(v=>new Promise((resolve,reject)=>{
+  const start=v.currentTime
+  const timeout=setTimeout(()=>reject(Error('VodPhim did not advance')),32000)
+  v.ontimeupdate=()=>{if(v.currentTime-start>=22){clearTimeout(timeout);resolve()}}
+ }))
+ assert.match(await p.locator('.providers [aria-pressed=true]').innerText(),/VodPhim/)
+ console.log('PASS stuck VodPhim changes to VSMOV on episode 2, active video stays on VodPhim')
 }finally{await ctx.close()}

@@ -2,19 +2,22 @@
 <link rel="icon" href="/favicon.svg">
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;background:#101114;color:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-form{width:min(380px,100%);background:#1b1d21;border:1px solid #ffffff18;border-radius:18px;padding:30px 26px}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 0%,#28202a,transparent 55%),#0a0a0c;color:#fff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+form{width:min(380px,100%);min-width:0;background:#18181d;border:1px solid #ffffff18;border-radius:18px;padding:30px 26px}
 svg{display:block;color:#ff2938}h1{font-size:24px;margin:18px 0 4px}p{margin:0 0 20px;color:#b9bcc5;font-size:14px}
 [hidden]{display:none}label{display:block;font-size:14px;margin-bottom:14px}
-input{display:block;width:100%;height:48px;margin-top:6px;padding:0 14px;border-radius:10px;border:1px solid #535358;background:#111215;color:#fff;font:inherit}
+input{display:block;width:100%;height:48px;margin-top:6px;padding:0 14px;border-radius:10px;border:1px solid #535358;background:#111215;color:#fff;font:inherit;font-size:16px}
 button{width:100%;height:48px;margin-top:6px;border:0;border-radius:10px;background:#fff;color:#111;font:inherit;font-weight:700;cursor:pointer}
 button:disabled{opacity:.6}input:focus-visible,button:focus-visible{outline:3px solid #ff7b80;outline-offset:2px}
 #error{color:#ffb7b6;margin:14px 0 0;min-height:21px}
+#error:empty{display:none}
+.brand{display:flex;align-items:center;font-size:26px;font-weight:900;letter-spacing:-1px}
+@media(max-width:390px){body{padding:12px}form{padding:24px 18px}}
 </style>
 <form>
-<svg viewBox="0 0 32 34" width="34" fill="currentColor" aria-hidden="true"><path d="M1 1h7v13L21 1h10L16 16l15 17H21L8 19v14H1z"/><path fill="#fff" d="M22 12l9 5-9 5z"/></svg>
+<div class="brand" aria-hidden="true"><svg viewBox="0 0 32 34" width="34" fill="currentColor" aria-hidden="true"><path d="M1 1h7v13L21 1h10L16 16l15 17H21L8 19v14H1z"/><path fill="#fff" d="M22 12l9 5-9 5z"/></svg>PHIM</div>
 <h1>Đăng nhập KPhim</h1><p>Đăng nhập hoặc dùng mã mời để tạo tài khoản.</p>
-<label>Tài khoản<input name="user" autocomplete="username" autocapitalize="none" required autofocus></label>
+<label>Tài khoản<input name="user" autocomplete="username" autocapitalize="none" required></label>
 <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
 <label id="invite" hidden>Mã mời của quản trị viên<input name="code" autocomplete="off" maxlength="32"></label>
 <button>Đăng nhập</button>
@@ -33,16 +36,20 @@ function mode(next){
  document.querySelector('h1').textContent=next?'Tạo tài khoản':'Đăng nhập KPhim'
  document.querySelector('p').textContent=next?'Tên gồm 3–32 chữ cái không dấu, số hoặc dấu gạch dưới. Mật khẩu từ 12 ký tự.':'Dùng tài khoản đã đăng ký để xem phim.'
  button.textContent=next?'Tạo tài khoản':'Đăng nhập'
+ document.title=(next?'Tạo tài khoản':'Đăng nhập')+' • KPhim'
  toggle.textContent=next?'Đã có tài khoản? Đăng nhập':'Đăng ký bằng mã mời'
  error.textContent=''
 }
 toggle.onclick=()=>mode(!registering)
-const code=new URLSearchParams(location.hash.slice(1)).get('invite')
-if(code){
+function readInvite(){
+ const code=new URLSearchParams(location.hash.slice(1)).get('invite')
+ if(!code)return
  history.replaceState(null,'','/login.html')
  mode(true)
  form.code.value=code
 }
+readInvite()
+window.addEventListener('hashchange',readInvite)
 form.onsubmit=async e=>{
  e.preventDefault();error.textContent='';button.disabled=toggle.disabled=true
  try{

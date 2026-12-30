@@ -499,7 +499,7 @@ dialog.movie-viewport .movie-expanded-exit{position:absolute;z-index:5;top:max(8
  dialog.movie-viewport.movie-wide article{width:100vh;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}
 }
 
-/* Five-second idle controls; lock leaves only the unlock control. */
+/* Five-second idle controls, including the unlock control. */
 .movie-stage.idle :is(.movie-settings:not([open]),.movie-screen,.movie-lock):not(:focus-visible):not(:has(:focus-visible)){display:none!important;pointer-events:none}
 .movie-stage.touch-locked .movie-lock{visibility:visible;pointer-events:auto}
 .movie-web-mode{min-height:44px;width:100%;padding:8px 12px;margin-bottom:9px;border-radius:9px;background:#ffffff18}

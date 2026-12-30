@@ -100,24 +100,21 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  let idle
  const isExpanded=()=>document.fullscreenElement===stage||stage.classList.contains('movie-expanded')||video.webkitDisplayingFullscreen===true
  function reveal(){
-  if(stage.classList.contains('touch-locked'))return
+  const locked=stage.classList.contains('touch-locked')
   stage.classList.remove('idle')
-  video.controls=true
+  video.controls=!locked
   clearTimeout(idle)
-  if((!video.paused||isExpanded())&&!settings.open)idle=setTimeout(()=>{
-   if(settings.open||stage.classList.contains('touch-locked'))return
+  if(locked||(!video.paused||isExpanded())&&!settings.open)idle=setTimeout(()=>{
+   if(settings.open)return
    stage.classList.add('idle')
    video.controls=false
   },5000)
  }
  function setLocked(on){
   settings.open=false
-  clearTimeout(idle)
   stage.classList.toggle('touch-locked',on)
-  stage.classList.remove('idle')
-  video.controls=!on
   movieLockIcon(lock,on)
-  if(!on)reveal()
+  reveal()
  }
  setLocked(false)
  lock.onclick=()=>setLocked(!stage.classList.contains('touch-locked'))
@@ -301,17 +298,15 @@ function attachMovieOverlay(container,host,exit){
  host.append(wake,lock)
  let locked=false,timer
  function reveal(){
-  if(locked)return
   container.classList.remove('movie-overlay-idle')
   clearTimeout(timer)
   timer=setTimeout(()=>container.classList.add('movie-overlay-idle'),5000)
  }
  lock.onclick=()=>{
-  locked=!locked;clearTimeout(timer)
+  locked=!locked
   container.classList.toggle('movie-overlay-locked',locked)
-  container.classList.remove('movie-overlay-idle')
   movieLockIcon(lock,locked)
-  if(!locked)reveal()
+  reveal()
  }
  wake.onclick=reveal
  const activity=e=>{if(e.target!==wake)reveal()}

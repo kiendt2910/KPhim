@@ -67,6 +67,7 @@ fetch('/api/login',{cache:'no-store'}).then(async response=>{
  document.querySelector('#accountLabel').textContent=name
  document.querySelector('#accountToggle').setAttribute('aria-label','Tài khoản '+name)
  const script=document.createElement('script')
+ if('serviceWorker' in navigator)navigator.serviceWorker.register('/ad-filter.js').catch(()=>console.warn('Không thể bật bộ lọc quảng cáo.'))
  script.src='/app.js'
  document.body.append(script)
 }).catch(()=>{document.querySelector('main').textContent='Chưa tải được tài khoản. Vui lòng tải lại trang.'})

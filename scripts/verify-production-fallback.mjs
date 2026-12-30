@@ -75,12 +75,8 @@ try{
  release()
  await active('VSMOV')
  console.log('VSMOV',await info.innerText(),probes)
- const proceed=p.getByRole('button',{name:'Mở VSMOV và tua thủ công'})
- if(await proceed.count()){
-  assert.equal(await frame.getAttribute('src'),null)
-  console.log('VSMOV protected from starting at 0')
-  await proceed.click()
- }
+ assert.equal(await p.locator('.resume-choice,.position-info input').count(),0)
+ assert.ok(await frame.getAttribute('src'))
  const vs=p.frameLocator('article iframe').locator('video').first()
  await vs.waitFor({state:'attached'})
  await vs.evaluate(v=>v.readyState?true:new Promise(done=>{

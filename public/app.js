@@ -550,11 +550,10 @@ function initYT(){
  yt=new YT.Player('player',{events:{onError(){if($('#status'))$('#status').textContent='Không thể phát tại đây. Hãy thử mở trên YouTube.'},onStateChange(e){if(e.data===0&&i>=9){const next=episodes(i).find(n=>ep(n)===ep(i)+1);if(next)choose(next)}},onReady(e){if(e.target!==yt)return;timer=setInterval(()=>remember(i,yt.getCurrentTime(),yt.getDuration()),2000)}}})
 }
 window.onYouTubeIframeAPIReady=initYT
-function askResume(label,point,manual,proceed){
+function askResume(label,point,proceed){
  const t=point?.time
  if(!Number.isFinite(t)||t<1||t>=86400||(point.duration&&t>=point.duration-1))return false
  box.innerHTML='<div class="resume-choice"><strong></strong><h2>Xem tiếp từ '+clockLabel(t)+'?</h2>'+
-  (manual?'<p>Nguồn này có thể cần tua thủ công đến mốc đã lưu.</p>':'')+
   '<div class="player-actions"><button>Xem tiếp</button><button>Xem từ đầu</button></div></div>'
  box.querySelector('strong').textContent=label
  const [resume,restart]=box.querySelectorAll('button')
@@ -568,7 +567,7 @@ function askResume(label,point,manual,proceed){
 function play(i,confirmed=false){
  sourceCheck?.abort()
  current=i
- if(!confirmed&&askResume(films[i][1],{time:times[i]?.t,duration:times[i]?.d},false,restart=>{
+ if(!confirmed&&askResume(films[i][1],{time:times[i]?.t,duration:times[i]?.d},restart=>{
   if(restart){delete times[i];localStorage[window.accountPrefix+'times']=JSON.stringify(times)}
   play(i,true)
  }))return
@@ -969,9 +968,9 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  const item=items[n]
  const options=orderedSources(item.options||[{provider:sources.get(i).provider,url:item.url}])
  const selected=options[choice]||options[0]
- if(choice===undefined&&!confirmed&&selected.provider!=='VSMOV'){
+ if(choice===undefined&&!confirmed&&(selected.hls||canStartAt(selected))){
   const key=positionKey(i,item.name)
-  if(askResume(films[i][1]+' · '+item.name,savedPosition(key),!selected.hls&&!canStartAt(selected),restart=>{
+  if(askResume(films[i][1]+' · '+item.name,savedPosition(key),restart=>{
    if(restart)savePosition(key,{time:0})
    stream(i,n,choice,failed,true)
   }))return
@@ -1010,9 +1009,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   }
   notice.after(recovery)
  }
- const retry=options.findIndex(o=>o.hls||canStartAt(o))
  mountPlayback({id:i,data:sources.get(i),item,selected,frame,signal:controller.signal,
-  retrySource:retry<0?null:()=>stream(i,n,retry),
   onDirectError:options.some(o=>o.url!==selected.url&&!failed.has(o.url))?fail:null,onEmbed(src){
   frame.src=src
   if(options.length<2)return

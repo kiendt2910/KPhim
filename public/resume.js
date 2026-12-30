@@ -36,7 +36,7 @@ function loadHls(){
  })
  return loadingHls
 }
-function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed,retrySource}){
+function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
  info.className='position-info'
@@ -44,45 +44,10 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
  function embedded(message=''){
   const saved=savedPosition(key)
   const src=startURL(selected,saved)
-  info.textContent=message+(src!==selected.url?' Đã gửi mốc '+clockLabel(saved.time)+' cho VodPhim.':
-   saved?.time?' Mốc đã lưu '+clockLabel(saved.time)+'. Tua thủ công trên nguồn nhúng.':'')
-  {
-   const form=document.createElement('form')
-   form.innerHTML='<label>Lưu vị trí xem thủ công <input aria-label="Mốc thời gian" placeholder="12:34 hoặc 1:12:34" maxlength="8" required></label><button>Lưu mốc</button><span role="status"></span>'
-   const input=form.querySelector('input'),note=form.querySelector('span')
-   form.onsubmit=e=>{
-    e.preventDefault()
-    const value=input.value.trim()
-    if(!/^(?:\d{1,2}:)?[0-5]?\d:[0-5]\d$/.test(value)){
-     note.textContent='Nhập phút:giây hoặc giờ:phút:giây.';return
-    }
-    const time=value.split(':').reduce((sum,n)=>sum*60+Number(n),0)
-    if(time>=86400){note.textContent='Mốc không hợp lệ.';return}
-    savePosition(key,{time,manual:true})
-    note.textContent=time?'Đã lưu '+clockLabel(time)+' cho lần mở tập sau.':'Đã đặt lại về đầu tập.'
-   }
-   info.append(form)
-  }
+  info.textContent=message+(src!==selected.url?' Đã gửi mốc '+clockLabel(saved.time)+' cho VodPhim.':'')
   onEmbed(src)
  }
  const saved=savedPosition(key)
- if(selected.provider==='VSMOV'&&Number.isFinite(saved?.time)&&saved.time>=1&&saved.time<86400&&(!saved.duration||saved.time<saved.duration-1)){
-  const panel=document.createElement('div')
-  panel.className='resume-choice'
-  panel.innerHTML='<h2>Đã lưu '+clockLabel(saved.time)+'</h2><p>VSMOV cần tua thủ công. Phim chưa tự phát để giữ vị trí của bạn.</p><div class="player-actions">'+
-   (retrySource?'<button>Thử lại nguồn hỗ trợ tua</button>':'')+'<button>Mở VSMOV và tua thủ công</button></div>'
-  frame.before(panel)
-  frame.hidden=true
-  if(retrySource)panel.querySelector('button').onclick=retrySource
-  panel.querySelector('button:last-child').onclick=()=>{
-   if(signal.aborted)return
-   panel.remove()
-   frame.hidden=false
-   embedded()
-  }
-  panel.querySelector('button').focus()
-  return
- }
  if(!selected.hls)return embedded()
  const video=document.createElement('video')
  video.controls=true;video.playsInline=true;video.autoplay=true;video.preload='auto'

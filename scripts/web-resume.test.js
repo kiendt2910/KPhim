@@ -131,11 +131,70 @@ try{
   await check(0)
   assert.equal(await p.locator('nav [data-page="5"]').count(),0)
   const lock=p.locator('.movie-lock')
-  await lock.click()
-  assert.equal(await p.locator('article video').evaluate(v=>v.controls),false)
-  assert.equal(await p.locator('.movie-settings').isVisible(),false)
-  await lock.click()
+  assert.equal(await lock.isVisible(),false)
+  await lock.evaluate(el=>el.click())
+  assert.equal(await p.locator('.movie-stage.touch-locked').count(),0)
   assert.ok(await p.locator('article video').evaluate(v=>v.controls))
+  // Exercise both native PiP API branches with the same local test video. No OS window is mocked as a real result.
+  const pip=p.locator('.movie-pip')
+  await p.evaluate(width=>{
+   const v=document.querySelector('article video')
+   window.fixturePipCalls=[]
+   if(width===390){
+    let presentation='inline'
+    Object.defineProperty(document,'pictureInPictureEnabled',{configurable:true,value:false})
+    Object.defineProperties(v,{
+     webkitPresentationMode:{configurable:true,get:()=>presentation},
+     webkitSupportsPresentationMode:{configurable:true,value:name=>name==='picture-in-picture'},
+     webkitSetPresentationMode:{configurable:true,value:name=>{
+      presentation=name;window.fixturePipCalls.push(name);v.dispatchEvent(new Event('webkitpresentationmodechanged'))
+     }}
+    })
+   }else{
+    let current=null
+    Object.defineProperties(document,{
+     pictureInPictureEnabled:{configurable:true,value:true},
+     pictureInPictureElement:{configurable:true,get:()=>current},
+     exitPictureInPicture:{configurable:true,value:async()=>{
+      current=null;window.fixturePipCalls.push('exit');v.dispatchEvent(new Event('leavepictureinpicture'))
+     }}
+    })
+    Object.defineProperty(v,'requestPictureInPicture',{configurable:true,value:async()=>{
+     current=v;window.fixturePipCalls.push('enter');v.dispatchEvent(new Event('enterpictureinpicture'))
+    }})
+   }
+   v.dispatchEvent(new Event('loadedmetadata'))
+  },width)
+  assert.equal(await pip.isVisible(),true)
+  const originalVideo=await p.locator('article video').elementHandle()
+  if(width===1440){
+   await p.locator('.movie-screen').click()
+   await p.waitForFunction(()=>document.fullscreenElement?.classList.contains('movie-stage'))
+   assert.equal(await lock.isVisible(),true)
+  }
+  await pip.click()
+  assert.equal(await pip.getAttribute('aria-pressed'),'true')
+  if(width===1440){
+   await p.waitForFunction(()=>!document.fullscreenElement&&document.querySelector('.movie-lock').hidden)
+   assert.equal(await lock.isVisible(),false)
+  }
+  assert.equal(await originalVideo.evaluate(v=>v.isConnected),true)
+  await pip.click()
+  assert.equal(await pip.getAttribute('aria-pressed'),'false')
+  assert.deepEqual(await p.evaluate(()=>window.fixturePipCalls),width===390?['picture-in-picture','inline']:['enter','exit'])
+  // Unsupported browsers should not display a dead button.
+  await p.evaluate(()=>{
+   const v=document.querySelector('article video')
+   for(const key of ['webkitPresentationMode','webkitSupportsPresentationMode','webkitSetPresentationMode','requestPictureInPicture'])delete v[key]
+   for(const key of ['pictureInPictureEnabled','pictureInPictureElement','exitPictureInPicture'])delete document[key]
+   Object.defineProperty(document,'pictureInPictureEnabled',{configurable:true,value:false})
+   v.dispatchEvent(new Event('loadedmetadata'))
+  })
+  assert.equal(await pip.isVisible(),false)
+  await p.evaluate(()=>{
+   delete document.pictureInPictureEnabled
+   document.querySelector('article video').dispatchEvent(new Event('loadedmetadata'))
+  })
   const gear=p.locator('.movie-settings>summary')
   const panel=p.locator('.caption-panel')
   const cues=()=>p.locator('article video').evaluate(v=>Array.from(v.textTracks[0]?.cues||[],c=>[c.startTime,c.text]))
@@ -227,19 +286,12 @@ try{
   await menu.selectOption('-1')
   await gear.click()
   if(width===390){
-   await lock.tap()
-   await p.waitForSelector('.movie-stage.touch-locked.idle',{timeout:7500})
    assert.equal(await lock.isVisible(),false)
-   await p.locator('.movie-stage').tap()
-   assert.equal(await lock.isVisible(),true)
-   assert.equal(await gear.isVisible(),false)
-   assert.equal(await p.locator('article video').evaluate(v=>v.controls),false)
-   await lock.tap()
-   assert.equal(await gear.isVisible(),true)
    const screen=p.locator('.movie-screen'),wake=p.locator('.movie-wake')
    await p.evaluate(()=>Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false}))
    await screen.tap()
    await p.waitForSelector('dialog.movie-viewport .movie-stage.movie-expanded')
+   assert.equal(await lock.isVisible(),true)
    await p.waitForSelector('.movie-stage.idle',{timeout:7500})
    assert.equal(await screen.isVisible(),false)
    assert.equal(await lock.isVisible(),false)
@@ -255,6 +307,8 @@ try{
    await lock.tap()
    await screen.tap()
    await p.waitForSelector('dialog.movie-viewport',{state:'detached'})
+   assert.equal(await lock.isVisible(),false)
+   assert.equal(await p.locator('.movie-stage.touch-locked').count(),0)
    await p.evaluate(()=>delete document.fullscreenEnabled)
    // Emulate the native iPhone player taking over; web idle must not disable system controls.
    await p.locator('article video').evaluate(v=>{
@@ -313,6 +367,18 @@ try{
    assert.equal(await screen.isVisible(),true)
    await p.locator('.movie-screen').click()
    await p.waitForFunction(()=>!document.fullscreenElement)
+   await p.waitForFunction(()=>document.querySelector('.movie-lock').hidden)
+   assert.equal(await lock.isVisible(),false)
+   assert.equal(await p.locator('.movie-stage.touch-locked').count(),0)
+   // Leaving native fullscreen by the browser must clear an active lock as well.
+   await screen.click()
+   await p.waitForFunction(()=>document.fullscreenElement?.classList.contains('movie-stage'))
+   await lock.click()
+   await p.waitForSelector('.movie-stage.touch-locked')
+   await p.evaluate(()=>document.exitFullscreen())
+   await p.waitForFunction(()=>!document.fullscreenElement&&document.querySelector('.movie-lock').hidden)
+   assert.equal(await lock.isVisible(),false)
+   assert.equal(await p.locator('.movie-stage.touch-locked').count(),0)
   }
   await p.locator('article video').evaluate(v=>v.currentTime=71.25)
   await check(71.25)

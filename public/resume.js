@@ -48,6 +48,46 @@ function movieLockIcon(button,on){
  button.setAttribute('aria-label',button.title)
  button.setAttribute('aria-pressed',String(on))
 }
+// Use the browser's native floating video window, without replacing the video element.
+function mountMoviePip(video,stage,icon,signal){
+ const button=document.createElement('button')
+ button.type='button';button.className='movie-pip';button.hidden=true
+ button.innerHTML=icon('M3 4h18v15H3zM12 11h7v6h-7z')
+ stage.append(button)
+ const active=()=>document.pictureInPictureElement===video||video.webkitPresentationMode==='picture-in-picture'
+ const standard=()=>document.pictureInPictureEnabled&&typeof video.requestPictureInPicture==='function'
+ const safari=()=>typeof video.webkitSetPresentationMode==='function'&&video.webkitSupportsPresentationMode?.('picture-in-picture')
+ const available=()=>!video.disablePictureInPicture&&video.readyState>=1&&video.videoWidth>0&&(standard()||safari())
+ function update(){
+  const on=active()
+  button.hidden=!(on||available())
+  button.title=on?'Thoát cửa sổ nổi':'Video nổi (Picture-in-Picture)'
+  button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(on))
+  if(on){
+   closeExpandedMovie(stage)
+   if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{})
+  }
+ }
+ button.onclick=async()=>{
+  if(button.disabled||!active()&&!available()||stage.classList.contains('touch-locked'))return
+  button.disabled=true
+  try{
+   if(document.pictureInPictureElement===video)await document.exitPictureInPicture()
+   else if(video.webkitPresentationMode==='picture-in-picture')video.webkitSetPresentationMode('inline')
+   else if(standard())await video.requestPictureInPicture()
+   else video.webkitSetPresentationMode('picture-in-picture')
+  }catch{window.alert('Trình duyệt chưa cho phép mở cửa sổ video nổi.')}
+  finally{button.disabled=false;update()}
+ }
+ for(const name of ['loadedmetadata','emptied','enterpictureinpicture','leavepictureinpicture','webkitpresentationmodechanged'])video.addEventListener(name,update,{signal})
+ update()
+ return ()=>{
+  if(document.pictureInPictureElement===video)document.exitPictureInPicture().catch(()=>{})
+  else if(video.webkitPresentationMode==='picture-in-picture'){
+   try{video.webkitSetPresentationMode('inline')}catch{}
+  }
+ }
+}
 function mouseMotion(reveal){
  let x,y
  return event=>{
@@ -94,12 +134,14 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  const lock=document.createElement('button')
  lock.type='button'
  lock.className='movie-lock'
+ lock.hidden=true
  const icon=path=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'
  movieScreenIcon(screen,false)
  settings.querySelector('summary').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z')
  const wake=document.createElement('button')
  wake.type='button';wake.className='movie-wake';wake.tabIndex=-1;wake.setAttribute('aria-label','Hiện điều khiển')
  stage.append(wake,lock)
+ const closePip=mountMoviePip(video,stage,icon,signal)
  let idle
  const isExpanded=()=>document.fullscreenElement===stage||stage.classList.contains('movie-expanded')||video.webkitDisplayingFullscreen===true
  function reveal(){
@@ -122,9 +164,10 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   reveal()
  }
  setLocked(false)
- lock.onclick=()=>setLocked(!stage.classList.contains('touch-locked'))
+ lock.onclick=()=>{if(isExpanded())setLocked(!stage.classList.contains('touch-locked'))}
  function screenChanged(){
   const on=isExpanded()
+  lock.hidden=!on
   movieScreenIcon(screen,on)
   if(!on)setLocked(false)
   else reveal()
@@ -181,6 +224,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  function dispose(){
   if(disposed)return
   closeExpandedMovie(stage)
+  closePip()
   if(dialogClose)dialogClose.disabled=false
   clearSubs?.()
   clearTimeout(idle)

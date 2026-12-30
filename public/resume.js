@@ -81,23 +81,8 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  }
  setLocked(false)
  lock.onclick=()=>setLocked(!stage.classList.contains('touch-locked'))
- let landscape=false
- function releaseOrientation(){
-  if(landscape)window.screen.orientation?.unlock?.()
-  landscape=false
- }
- document.addEventListener('fullscreenchange',async()=>{
-  if(document.fullscreenElement!==stage){
-   releaseOrientation()
-   setLocked(false)
-   return
-  }
-  if(!matchMedia('(pointer:coarse)').matches||!window.screen.orientation?.lock)return
-  try{
-   await window.screen.orientation.lock('landscape')
-   landscape=true
-   if(document.fullscreenElement!==stage)releaseOrientation()
-  }catch{ /* System rotation remains available on unsupported devices. */ }
+ document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement!==stage)setLocked(false)
  },{signal})
 
  stage.prepend(video)
@@ -138,7 +123,6 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  }
  function dispose(){
   if(disposed)return
-  releaseOrientation()
   clearSubs?.()
   clearTimeout(idle)
   tools.remove()
@@ -206,6 +190,34 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   hls.attachMedia(video)
  }).catch(()=>fallback())
 }
+
+// Use the physical screen ratio, not the browser viewport or movie's ratio.
+let rotatedMovie=null,orientationQueue=Promise.resolve()
+function syncMovieOrientation(){
+ const target=document.fullscreenElement
+ const display=window.screen,orientation=display.orientation
+ const shortSide=Math.min(display.width,display.height)
+ const wide=shortSide>0&&Math.max(display.width,display.height)/shortSide>=1.55
+ const desired=target?.closest('dialog[open] article')&&wide&&
+  matchMedia('(pointer:coarse)').matches&&orientation?.lock&&orientation?.unlock?target:null
+ orientationQueue=orientationQueue.then(async()=>{
+  if(rotatedMovie&&rotatedMovie!==desired){
+   try{orientation.unlock()}catch{}
+   rotatedMovie=null
+  }
+  if(!desired||rotatedMovie===desired||document.fullscreenElement!==desired)return
+  try{
+   await orientation.lock('landscape')
+   rotatedMovie=desired
+   if(document.fullscreenElement!==desired){
+    try{orientation.unlock()}catch{}
+    rotatedMovie=null
+   }
+  }catch{ /* Native fullscreen remains usable when rotation is unsupported. */ }
+ })
+ return orientationQueue
+}
+document.addEventListener('fullscreenchange',syncMovieOrientation)
 
 async function toggleMovieScreen(player){
  try{

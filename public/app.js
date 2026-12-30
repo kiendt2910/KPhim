@@ -1067,7 +1067,9 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  }
  const item=items[n]
  const options=orderedSources(item.options||[{provider:sources.get(i).provider,url:item.url}])
- const selected=options[choice]||options[0]
+ const cine=cineSource(sources.get(i),item)
+ const keepCine=choice===undefined&&current===i&&box.querySelector('.cine-stage')
+ const selected=(choice==='cine'||keepCine)&&cine?cine:options[choice]||options[0]
  if(choice===undefined&&!confirmed&&(selected.hls||canStartAt(selected))){
   const key=positionKey(i,item.name)
   if(askResume(films[i][1]+' · '+item.name,savedPosition(key),restart=>{
@@ -1075,11 +1077,11 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
    stream(i,n,choice,failed,true)
   }))return
  }
- const switcher=options.length>1?'<div class="player-actions providers" role="group" aria-label="Nguồn Vietsub">'+
-  options.map((o,k)=>'<button aria-pressed="'+(o===selected)+'" onclick="stream('+i+','+n+','+k+')">'+escapeText(o.provider)+(o.hls?' · Tua':canStartAt(o)?' · Nhận mốc':'')+'</button>').join('')+'</div>':''
+ const switcher=options.length>1||cine?'<div class="player-actions providers" role="group" aria-label="Nguồn Vietsub">'+
+  options.concat(cine||[]).map((o,k)=>'<button aria-pressed="'+(o===selected)+'" onclick="stream('+i+','+n+','+(o===cine?"'cine'":k)+')">'+escapeText(o.provider)+(o===cine?' · Sub rời':'')+(o.hls?' · Tua':canStartAt(o)?' · Nhận mốc':'')+'</button>').join('')+'</div>':''
  markOpen(i,n)
- const step=(to,label)=>items[to]?`<button onclick="stream(${i},${to})">${label}</button>`:''
- box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><div class="source-line"><p>Đang phát · ${escapeText(selected.provider)} · ${escapeText(String(item.name))} · Vietsub</p>${switcher}</div><div class="player-actions">${step(n-1,'‹ Tập trước')}${step(n+1,'Tập sau ›')}<button onclick="details(${i})">Thông tin phim</button></div>${items.length>1?episodeButtons(i,n):''}</div>`
+ const step=(to,label)=>items[to]?`<button onclick="stream(${i},${to}${selected===cine?",'cine'":""})">${label}</button>`:''
+ box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><div class="source-line"><p>Đang phát · ${escapeText(selected.provider)} · ${escapeText(String(item.name))} · ${selected===cine?'Phụ đề rời':'Vietsub'}</p>${switcher}</div><div class="player-actions">${step(n-1,'‹ Tập trước')}${step(n+1,'Tập sau ›')}<button onclick="details(${i})">Thông tin phim</button></div>${items.length>1?episodeButtons(i,n):''}</div>`
  const frame=$('article iframe')
  const notice=document.createElement('p')
  notice.setAttribute('role','status')
@@ -1121,7 +1123,14 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   }
   notice.after(recovery)
  }
- mountPlayback({id:i,data:sources.get(i),item,selected,frame,hint,signal:controller.signal,
+ if(selected===cine)mountCine({id:i,data:sources.get(i),item,selected,frame,hint,signal:controller.signal,notice,next(season,episode){
+  if(!season||season!==cine.target.season)return false
+  const to=items.findIndex(entry=>cineSource(sources.get(i),entry)?.target.episode===episode)
+  if(to<0)return false
+  stream(i,to,'cine')
+  return true
+ }})
+ else mountPlayback({id:i,data:sources.get(i),item,selected,frame,hint,signal:controller.signal,
   onDirectError:options.some(o=>o.url!==selected.url&&!failed.has(o.url))?fail:null,onEmbed(src){
   frame.src=src
   hint.wait()

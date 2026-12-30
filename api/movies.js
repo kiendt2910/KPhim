@@ -24,6 +24,9 @@ export default async function handler(req,res){
    return res.json({state})
   }
   res.setHeader('Cache-Control','public, s-maxage='+(result.items?.length?600:120))
-  res.json({...result,description:row.data.description||result.description,quality:row.data.quality,duration:row.data.duration,imdb:row.data.imdb,media:row.identity_key?.match(/^t:(tv|movie):/)?.[1]||(row.data.kind==='Phim lẻ'?'movie':row.data.kind==='Phim bộ'?'tv':null),season:row.data.season})
+  const identity=row.identity_key?.match(/^t:(movie|tv):([1-9]\d{0,9}):([1-9]\d{0,2})$/)
+  const tmdb=identity&&String(row.data.tmdb)===identity[2]&&
+   (identity[1]==='movie'?identity[3]==='1':Number(row.data.season)===Number(identity[3]))?identity[2]:null
+  res.json({...result,tmdb,description:row.data.description||result.description,quality:row.data.quality,duration:row.data.duration,imdb:row.data.imdb,media:row.identity_key?.match(/^t:(tv|movie):/)?.[1]||(row.data.kind==='Phim lẻ'?'movie':row.data.kind==='Phim bộ'?'tv':null),season:row.data.season})
  }catch{res.status(503).json({error:'Provider unavailable'})}
 }

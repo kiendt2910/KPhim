@@ -251,3 +251,76 @@ function qualityMenu(hls,tools){
  label.append(select)
  tools.replaceChildren(label)
 }
+
+function cineSource(data,item){
+ const target=window.KPhimSubs?.identify(data,item.name)
+ if(!target||!/^[1-9]\d{0,9}$/.test(data.tmdb))return
+ const url=new URL('https://cinesrc.st/embed/'+data.media+'/'+data.tmdb)
+ if(target.season){
+  url.searchParams.set('s',target.season)
+  url.searchParams.set('e',target.episode)
+ }
+ url.searchParams.set('autonext','false')
+ return {provider:'CineSrc',url:url.href,target}
+}
+function mountCine({id,data,item,selected,frame,hint,signal,notice,next}){
+ const key=positionKey(id,item.name),url=new URL(selected.url)
+ const saved=savedPosition(key)
+ if(saved?.time>0&&saved.time<86400&&(!saved.duration||saved.time<saved.duration-1)){
+  url.searchParams.set('t',Math.floor(saved.time))
+  url.searchParams.set('continueprompt','false')
+ }
+ const stage=document.createElement('div'),caption=document.createElement('span')
+ stage.className='cine-stage'
+ frame.before(stage)
+ stage.append(frame,caption)
+ frame.title='CineSrc'
+ const full=document.createElement('button')
+ full.textContent='Toàn màn hình có phụ đề'
+ full.className='cine-full'
+ notice.after(full)
+ full.onclick=()=>stage.requestFullscreen().catch(()=>{notice.textContent='Trình duyệt không hỗ trợ toàn màn hình có phụ đề.'})
+ full.hidden=!document.fullscreenEnabled
+ const exit=document.createElement('button')
+ exit.textContent='Thu nhỏ'
+ exit.onclick=()=>document.exitFullscreen()
+ stage.append(exit)
+ let cues=[],time=-1,lastWrite=0,stopped=false
+ function paint(){
+  let lo=0,hi=cues.length
+  while(lo<hi){
+   const mid=(lo+hi)>>1
+   if(cues[mid].end<=time)lo=mid+1
+   else hi=mid
+  }
+  const text=cues[lo]?.start<=time?cues[lo].text:''
+  if(caption.textContent!==text)caption.textContent=text
+ }
+ const dispose=KPhimSubs.mount(frame,full,data,item,key,'CineSrc',rows=>{cues=rows;paint()})
+ signal.addEventListener('abort',dispose,{once:true})
+ window.addEventListener('message',event=>{
+  if(stopped||event.origin!==url.origin||event.source!==frame.contentWindow||!frame.isConnected)return
+  const {type,currentTime,duration,season,episode}=event.data||{}
+  if(type==='cinesrc:nextepisode'){
+   stopped=true
+   caption.textContent=''
+   if(!next(Number(season),Number(episode))){
+    dispose()
+    frame.remove()
+    notice.textContent='Không xác định được tập mới. Hãy chọn tập trong KPhim.'
+   }
+   return
+  }
+  if(type==='cinesrc:ended'){time=-1;paint();savePosition(key,{time:0});return}
+  if(!['cinesrc:timeupdate','cinesrc:seeking','cinesrc:seeked'].includes(type)||!Number.isFinite(currentTime)||currentTime<0||currentTime>=86400)return
+  time=currentTime
+  paint()
+  if(time>0)hint.clear()
+  if(time>0&&(Date.now()-lastWrite>4000||type==='cinesrc:seeked')){
+   savePosition(key,{time,duration:Number.isFinite(duration)?duration:0})
+   lastWrite=Date.now()
+  }
+ },{signal})
+ frame.src=url.href
+ hint.wait()
+}

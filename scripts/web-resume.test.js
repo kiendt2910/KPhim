@@ -30,6 +30,7 @@ try{
      setInterval(()=>{ctx.fillStyle=Date.now()%1000<500?'black':'blue';ctx.fillRect(0,0,300,150)},200)
     </script>`})
    if(['playembed.vip','v8.streamvsmov.com'].includes(u.hostname))return r.fulfill({contentType:'text/html',body:'<p>Fixture</p>'})
+   if(u.hostname==='cinesrc.st')return r.fulfill({contentType:'text/html',body:'<script>parent.postMessage({type:"cinesrc:timeupdate",currentTime:5},"https://fixture.test")</script>'})
    if(u.hostname==='opensubtitles-v3.strem.io'){
     const episode=Number(file.match(/:(\d+)\.json$/)?.[1])
     const subtitles=['eng','vie'].filter(l=>episode!==2||l==='eng').map(lang=>({lang,id:lang+episode,season:2,episode,url:'https://subs5.strem.io/en/download/'+lang+episode}))
@@ -48,7 +49,7 @@ try{
     const state=broken&&(movie||provider==='VodPhim')?'failed':provider==='VodPhim'?'unknown':'available'
     return r.fulfill({json:{state}})
    }
-   if(file==='/api/movies')return r.fulfill({json:{imdb:'tt1234567',media:movie?'movie':'tv',season:2,items:(movie?[1]:[1,2]).map(n=>({name:movie?'Full':'Tập '+n,url:'about:blank',options:[
+   if(file==='/api/movies')return r.fulfill({json:{tmdb:'123',imdb:'tt1234567',media:movie?'movie':'tv',season:2,items:(movie?[1]:[1,2]).map(n=>({name:movie?'Full':'Tập '+n,url:'about:blank',options:[
     {provider:'VSMOV',url:'https://v8.streamvsmov.com/video/demo'},
     ...movie?[]:[{provider:'Two',url:'about:blank#2',hls:'https://media.test/test.m3u8?b'}],
     {provider:'VodPhim',url:'https://playembed.vip/player/demo/sub'},
@@ -231,6 +232,20 @@ try{
   assert.equal(await oldFrame.evaluate(el=>el.isConnected),false)
   assert.equal(await p.locator('article iframe').getAttribute('src'),'https://playembed.vip/player/demo/sub?t=71')
   assert.match(await p.locator('article strong').first().innerText(),/Tập 1/)
+  await p.click('button:text("CineSrc")')
+  await p.waitForSelector('.cine-stage span:text("vie1")')
+  assert.match(await p.locator('.cine-stage iframe').getAttribute('src'),/tv\/123[?]s=2&e=1&autonext=false&t=71/)
+  const sendTime=time=>p.frames().find(f=>f.url().startsWith('https://cinesrc.st/')).evaluate(currentTime=>parent.postMessage({type:'cinesrc:seeked',currentTime},'https://fixture.test'),time)
+  await sendTime(71.25)
+  await p.waitForSelector('.cine-stage span:empty',{state:'attached'})
+  await p.click('button:text("Tập sau")')
+  await p.waitForSelector('.caption-panel summary:text("Thiếu Việt")')
+  assert.match(await p.locator('.cine-stage iframe').getAttribute('src'),/s=2&e=2/)
+  assert.equal(await p.locator('.cine-stage span').textContent(),'')
+  await p.click('button:text("Tập trước")')
+  await p.waitForSelector('.cine-stage span:text("vie1")')
+  await sendTime(71.25)
+  await p.waitForSelector('.cine-stage span:empty',{state:'attached'})
   await p.click('button:text("VSMOV")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),'https://v8.streamvsmov.com/video/demo')
   assert.equal(await p.locator('.position-info').innerText(),'')
@@ -249,7 +264,9 @@ try{
   await check(0)
   const active=name=>p.waitForSelector('.providers [aria-pressed=true]:text("'+name+'")')
   await p.click('button:text("Tập sau")')
-  await check(0)
+  await p.waitForSelector('.resume-choice h2:text("00:00:05")')
+  await p.click('.resume-choice button:text("Xem tiếp")')
+  await check(5)
   await p.locator('article video').evaluate(v=>v.currentTime=32)
   await check(32)
   broken=true

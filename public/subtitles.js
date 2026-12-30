@@ -90,17 +90,18 @@ async function read(url,signal,limit){
   return text+decoder.decode()
  }finally{clearTimeout(timeout);signal.removeEventListener('abort',abort)}
 }
-function mount(video,tools,data,item,key,provider){
+function mount(video,tools,data,item,key,provider,overlay){
  const target=identify(data,item.name)
- const scope=key+':subs',preference=(window.accountPrefix||'')+'kphim:subtitle-mode'
+ const scope=key+':subs',preference=(window.accountPrefix||'')+'kphim:subtitle-mode'+(overlay?':cine':'')
  const get=(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}}
  const set=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}
  const panel=document.createElement('details')
  panel.className='caption-panel'
  panel.innerHTML='<summary>Phụ đề rời</summary><label>Hiển thị <select aria-label="Chế độ phụ đề"><option value="off">Tắt</option><option value="dual">Song ngữ Anh – Việt</option><option value="eng">English</option><option value="vie">Tiếng Việt</option></select></label><div class="caption-langs"></div><p role="status"></p><button type="button">Thử tải lại</button><small>Số âm hiện sớm, số dương hiện muộn. Phụ đề đã in trên phim luôn hiển thị. Nếu phim đã có Vietsub, có thể chỉ bật English. Nguồn phụ đề rời: OpenSubtitles qua Stremio.</small>'
  tools.after(panel)
+ if(overlay)panel.open=true
  const mode=panel.querySelector('select'),status=panel.querySelector('p'),retry=panel.querySelector('button'),summary=panel.querySelector('summary')
- mode.value=get(preference,'off')
+ mode.value=get(preference,overlay?'vie':'off')
  if(!mode.value)mode.value='off'
  const parts=[],controller=new AbortController(),signal=controller.signal
  let track,listing,revision=0,disposed=false
@@ -136,7 +137,7 @@ function mount(video,tools,data,item,key,provider){
  }
  function align(){
   stop()
-  auto.hidden=mode.value==='off'
+  auto.hidden=!!overlay||mode.value==='off'
   for(const p of parts)p.correction=p.previous=null
   if(auto.hidden||!toggle.checked)return
   const active=parts.filter(p=>p.enabled&&p.rows.length&&!p.manual)
@@ -179,6 +180,7 @@ function mount(video,tools,data,item,key,provider){
    track.mode='disabled'
   }
   const groups=parts.filter(p=>p.enabled&&p.rows.length)
+  if(overlay)return overlay(merge(groups))
   if(!groups.length)return
   if(!track)track=video.addTextTrack('subtitles','KPhim','und')
   track.mode='hidden'
@@ -252,7 +254,7 @@ function mount(video,tools,data,item,key,provider){
  }
  async function update(){
   stop()
-  auto.hidden=mode.value==='off'
+  auto.hidden=!!overlay||mode.value==='off'
   const turn=++revision
   const stale=()=>disposed||turn!==revision
   const on=mode.value!=='off'

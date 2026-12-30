@@ -114,7 +114,7 @@ test('fallback fills current viewport without rotation or replacing media',async
  }finally{await browser.close()}
 })
 
-test('iPhone fallback preserves orientation and web controls even with native video API',async()=>{
+test('iPhone prefers real native video fullscreen, with web fallback if unavailable',async()=>{
  const {chromium}=await import('playwright')
  const browser=await chromium.launch({channel:'chrome'})
  try{
@@ -124,18 +124,30 @@ test('iPhone fallback preserves orientation and web controls even with native vi
    await p.goto('https://native-fixture.test/')
    await p.addScriptTag({content:code})
    await p.evaluate(()=>{
-    Object.defineProperty(screen,'orientation',{configurable:true,value:{type:'portrait-primary'}})
+    window.orientationCalls=[]
+    Object.defineProperty(screen,'orientation',{configurable:true,value:{type:'portrait-primary',lock:async mode=>window.orientationCalls.push(mode),unlock:()=>window.orientationCalls.push('unlock')}})
     Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false})
     const video=document.querySelector('video')
     let on=false
-    Object.defineProperties(video,{webkitSupportsFullscreen:{value:true},webkitDisplayingFullscreen:{get:()=>on},webkitEnterFullscreen:{value:()=>{on=true}},webkitExitFullscreen:{value:()=>{on=false}}})
+    window.nativeSupport=true;window.nativeReject=false
+    Object.defineProperties(video,{webkitSupportsFullscreen:{get:()=>window.nativeSupport},webkitDisplayingFullscreen:{get:()=>on},webkitEnterFullscreen:{value:()=>{if(window.nativeReject)throw Error('denied');on=true;video.dispatchEvent(new Event('webkitbeginfullscreen'))}},webkitExitFullscreen:{value:()=>{on=false;video.dispatchEvent(new Event('webkitendfullscreen'))}}})
     document.querySelector('#full').onclick=()=>toggleMovieScreen(video)
    })
+   await p.click('#full')
+   assert.equal(await p.locator('dialog.movie-viewport').count(),0)
+   assert.equal(await p.locator('video').evaluate(v=>v.webkitDisplayingFullscreen&&v.controls),true)
+   await p.click('#full')
+   assert.equal(await p.locator('video').evaluate(v=>v.webkitDisplayingFullscreen),false)
+   await p.evaluate(()=>window.nativeSupport=false)
+   await p.click('#full')
+   assert.equal(await p.locator('dialog.movie-viewport .movie-expanded').count(),1)
+   await p.click('#full')
+   await p.evaluate(()=>{window.nativeSupport=true;window.nativeReject=true})
    await p.click('#full')
    assert.equal(await p.locator('dialog.movie-viewport .movie-expanded').count(),1)
    await p.click('#full')
    assert.equal(await p.locator('dialog.movie-viewport').count(),0)
-   assert.equal(await p.locator('video').evaluate(v=>v.webkitDisplayingFullscreen),false)
+   assert.deepEqual(await p.evaluate(()=>window.orientationCalls),[])
   }finally{await p.close()}
  }finally{await browser.close()}
 })

@@ -420,9 +420,16 @@ async function toggleMovieScreen(player){
   if(document.fullscreenElement){await document.exitFullscreen();return}
   if(player.webkitDisplayingFullscreen&&player.webkitExitFullscreen){player.webkitExitFullscreen();return}
 
-  if(document.fullscreenEnabled&&target.requestFullscreen)await target.requestFullscreen()
-  else expandMovie(target)
- }catch{expandMovie(target)}
+  if(document.fullscreenEnabled&&target.requestFullscreen){await target.requestFullscreen();return}
+ }catch{}
+ // iPhone supports native fullscreen for video even when element fullscreen is unavailable.
+ try{
+  if(player.tagName==='VIDEO'&&typeof player.webkitEnterFullscreen==='function'&&player.webkitSupportsFullscreen!==false){
+   player.controls=true
+   player.webkitEnterFullscreen();return
+  }
+ }catch{}
+ expandMovie(target)
 }
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return

@@ -117,9 +117,10 @@ export default async function handler(req,res){
    and (${country}='' or string_to_array(m.data->>'country',', ') @> array[${country}]::text[])
    and (${year}='' or m.data->>'year'=${year})`
   // Every word may match a different field; the compact form lets "spiderman" find "spider man".
-  const find=(match,score)=>{
+  const find=(match,score,expand=false)=>{
+   const includeFamily=expand&&!single&&text.length>=2
    const where=parts?sql`${family}=(select ${family} from movies m left join catalog_meta c on c.movie_id=m.id where m.id=${parts})`:
-   selected.length?sql`m.id=any(${selected}::int[])`:sql`m.playable and ${filters} and ${match}`
+   selected.length?sql`m.id=any(${selected}::int[])`:sql`m.playable and ${filters} and ${includeFamily?sql`true`:match}`
   const sort=single?'':String(req.query.sort||'new')
   const orders=new Map([
    ['updated',sql`p.modified desc,p.id`],['earliest',sql`p.modified,p.id`],
@@ -128,7 +129,8 @@ export default async function handler(req,res){
    ['az',sql`p.title collate "vi-x-icu",p.id`],['za',sql`p.title collate "vi-x-icu" desc,p.id`],
    ['week',sql`p.starts desc nulls last,p.modified desc,p.id`]
   ])
-  const order=parts?sql`p.part,p.id`:orders.get(sort)||sql`p.playable desc,p.score desc,p.modified desc,p.id`
+  const baseOrder=parts?sql`p.part,p.id`:orders.get(sort)||sql`p.playable desc,p.score desc,p.modified desc,p.id`
+  const order=includeFamily?sql`p.direct_match desc,${baseOrder}`:baseOrder
   const extra=['az','za'].includes(sort)?sql`,btrim(m.data->>'name') as title`:
    ['new','old'].includes(sort)?sql`,substring(m.data->>'year' from '^[0-9]{4}$') as release_year`:
    sort==='week'?sql`,weekly.starts`:sql``
@@ -136,12 +138,16 @@ export default async function handler(req,res){
    select movie_id,sum(starts) starts from movie_view_daily
    where day between (now() at time zone 'Asia/Ho_Chi_Minh')::date-6 and (now() at time zone 'Asia/Ho_Chi_Minh')::date
    group by movie_id) weekly on weekly.movie_id=m.id`:sql``
-  return sql`with ranked as (
-    select ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part ${extra}
+  return sql`with candidates as (
+    select ${includeFamily?sql`coalesce((${match}),false) as direct_match,${family} as series_key,`:sql``}
+     ${single?sql`0`:score} as score,m.id,m.modified,m.playable,c.part ${extra}
     from movies m left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
     ${genre||['Anime','Cartoon','Hoạt hình'].includes(kind)?sql`left join kphim_metadata cm on cm.slot=m.id%8192 and cm.movie_id=m.id and cm.identity_key=m.identity_key`:sql``}
     ${popularity}
     where m.data->>'adult' is null and ${where}
+   ), ranked as (
+    select * from candidates
+    ${includeFamily?sql`where direct_match or series_key in (select series_key from candidates where direct_match and nullif(series_key,'') is not null)`:sql``}
    ), picks as (
     select *,count(*) over() as total from ranked p order by ${order}
     limit ${parts?500:selected.length||41} offset ${single?0:index*40}
@@ -156,7 +162,7 @@ export default async function handler(req,res){
   let rows=await find(sql`(${text}='' or strpos(m.search_text,${text})>0 or strpos(c.aliases,${text})>0
     or not exists(select 1 from unnest(${words}::text[]) w where strpos(' '||m.search_text||' '||coalesce(c.aliases,''),' '||w)=0)
     or (${compact}<>'' and strpos(replace(m.search_text,' ',''),${compact})>0))`,
-   sql`case when ${text}='' then 0 when strpos(m.search_text,${text})=1 then 2 when strpos(' '||m.search_text,' '||${text})>0 then 1 else 0 end`)
+   sql`case when ${text}='' then 0 when m.search_text=${text} then 6 when strpos(m.search_text,${text}||' ')=1 then 5 when strpos(' '||m.search_text||' ',' '||${text}||' ')>0 then 4 when strpos(m.search_text,${text})>0 then 3 when strpos(c.aliases,${text})>0 then 2 else 1 end`,true)
   let fuzzy=false
   if(!rows.length&&!single&&!index&&text.length>=4){
    // One missing, swapped, extra or mistyped character in a normalized title.

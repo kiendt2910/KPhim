@@ -295,7 +295,8 @@ try{
   const restored=await p.evaluate(()=>[JSON.parse(localStorage.times)[-1000103].episode,
    Object.hasOwn(JSON.parse(localStorage.times),'-1000999'),localStorage.getItem(positionKey(-1000999,'1'))])
   assert.deepEqual(restored,[70,false,null])
-  assert.match(await p.locator('#results [data-movie="-1000103"] .caption').innerText(),/71/)
+  assert.match(await p.locator('#results [data-movie="-1000103"] .caption').innerText(),/Tập 71/)
+  assert.equal(await p.locator('#results [data-movie="-1000103"] .collection-tag').count(),0)
   assert.deepEqual(errors,[])
   console.log(width,'PASS')
   await p.close()

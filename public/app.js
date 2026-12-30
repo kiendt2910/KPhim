@@ -405,15 +405,16 @@ function cards(ids,grid=false,variant=''){
  const meta=labels.get(i)
  const progress=String(meta?.progress||'').match(/^(?:Tập\s*\d+(?:\/\d+)?|Full(?: HD)?|HD|4K)\s*$/i)?.[0]
  const season=meta?.part?partLabel(i):''
- const badge=grid?[season,progress].filter(Boolean).join(' · '):season
+ const badge=page===3?'':grid?[season,progress].filter(Boolean).join(' · '):season
  const genres=displayGenres(i).slice(0,2).join(' · ')||(i>=9?films[i][9]:'')
  const resume=variant==='resume-shelf'||(grid&&page===3)
  const point=resume&&i<0&&t?.name?savedPosition(positionKey(i,t.name)):null
  const elapsed=point?.time??t?.t,duration=point?.duration??t?.d
  const percent=resume&&duration>0&&elapsed>0?Math.min(100,elapsed/duration*100):0
- const position=i<0?[t?.name?escapeText(t.name):'Mở lại tập',point?.time&&!percent?clockLabel(point.time):''].filter(Boolean).join(' · '):[i>=9?'Tập '+ep(i):'',Math.floor((t?.t||0)/60)+' phút'].filter(Boolean).join(' · ')
+ const episodeLabel=t?.name&&/^\d+$/.test(t.name)?'Tập '+t.name:t?.name
+ const position=i<0?[episodeLabel?escapeText(episodeLabel):'Mở lại tập',point?.time&&!percent?clockLabel(point.time):''].filter(Boolean).join(' · '):[i>=9?'Tập '+ep(i):'',Math.floor((t?.t||0)/60)+' phút'].filter(Boolean).join(' · ')
  const viewed=grid&&page===3&&t?.date?' · '+new Date(t.date).toLocaleDateString('vi-VN'):''
- const caption=resume?['▶',partLabel(i),position].filter(Boolean).join(' ')+viewed:[films[i][2],format(i)].filter(Boolean).join(' · ')
+ const caption=resume?[partLabel(i),position].filter(Boolean).join(' · ')+viewed:[films[i][2],format(i)].filter(Boolean).join(' · ')
  return `<button class="card" data-movie="${i}" aria-keyshortcuts="Alt+ArrowUp" onclick="${resume?(i<0?`current=${i};movieDetails(${i},true)`:`play(${i})`):`details(${i})`}"><span class="art"><img loading="lazy" src="${resume||variant==='wide-shelf'?thumb(i):posters.get(i)||thumb(i)}" alt="">${'<em>'+subtitle(i)+'</em>'}${badge?'<span class="collection-tag">'+badge+'</span>':''}${percent?'<span class="watch-progress" role="progressbar" aria-label="Đã xem" aria-valuenow="'+Math.round(percent)+'"><i style="width:'+percent+'%"></i></span>':''}</span><strong>${title(i)}</strong><span class="caption">${caption}</span><span class="genreline">${genres}</span></button>`
  }).join('')}</div>`
 }

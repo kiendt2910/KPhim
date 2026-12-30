@@ -93,7 +93,7 @@ function sorted(ids){
  })
 }
 // Addresses look like #/kham-pha?q=conan&phim=m1000101&tap=3. Catalog films use m, YouTube and short films use v.
-const paths=['','kham-pha','danh-sach','lich-su','tim','engsub']
+const paths=['','kham-pha','danh-sach','lich-su','tim','engsub','ve-chung-toi']
 let opened=null
 function address(){
  const params=new URLSearchParams()
@@ -523,6 +523,14 @@ function render(){
  clearTimeout(searchTimer)
  searchRequest?.abort()
  updateNavigation()
+ if(page===6){
+  if(!main.querySelector('.about')){
+   main.replaceChildren($('#aboutTemplate').content.cloneNode(true))
+   $('#aboutTitle').focus({preventScroll:true})
+   scrollTo(0,0)
+  }
+  return
+ }
 
  if(page){
  const browsing=page===1||page===4

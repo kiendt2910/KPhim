@@ -457,3 +457,27 @@ main .rail.dragging{scroll-snap-type:none;scroll-behavior:auto;cursor:grabbing}
 .stream-hint button{border-radius:24px;min-width:44px;min-height:44px}
 .stream-hint button:first-of-type{background:white;color:#101014;padding:0 14px;font-weight:600}
 .stream-hint button:last-child{font-size:22px}
+
+.site-notice a,footer>a:first-child{color:#fff;font-weight:600;text-underline-offset:3px;white-space:nowrap}
+body:has(.about) .site-notice{display:none}
+main:has(>.about){max-width:none;padding:0}
+.about{isolation:isolate;position:relative;overflow:hidden;display:grid;align-items:center;min-height:100svh;margin:0;padding:clamp(108px,14vh,168px) max(6vw,(100vw - 1500px)/2) 64px;background:#0a0a0c}
+.about:before,.about:after{content:'';position:absolute;inset:-12px;z-index:-1}
+.about:before{left:24%;background:url("about-background.jpg") center 32%/cover no-repeat;filter:blur(4px)}
+.about:after{background:linear-gradient(90deg,#0a0a0c 25%,#0a0a0cef 39%,#0a0a0c42 68%),linear-gradient(#0a0a0cb0,transparent 30%,#0a0a0c 99%)}
+.about-copy{width:min(43vw,610px)}
+.about small{color:#ffc08a;letter-spacing:.22em}
+.about small:before{background:#ff992a}
+.about h1{font-weight:800;font-family:inherit;font-size:clamp(38px,5vw,80px);line-height:1.15;text-transform:none;letter-spacing:-.05em;margin:12px 0 20px;outline:none}
+.about h2{font-size:clamp(19px,1.6vw,24px);margin:1.25em 0 .4em}
+.about p{color:#dedee3;line-height:1.6;margin:0 0 .75em;text-wrap:pretty}
+.about .about-intro{color:white;font-size:clamp(17px,1.35vw,21px)}
+.about a{display:inline-flex;align-items:center;gap:10px;background:#ffbd78;color:#211306;padding:0 18px;min-height:48px;border-radius:14px;font-weight:700;text-decoration:none}
+.about a:hover{background:#ffdab6}
+.about .about-signoff{margin:24px 0 0;color:#fff;font-weight:600}
+@media(max-width:960px){
+ .about{align-items:start;padding:calc(clamp(165px,28svh,300px) + env(safe-area-inset-top)) 6vw calc(106px + env(safe-area-inset-bottom))}
+ .about:before{left:-12px;bottom:auto;height:clamp(380px,66svh,660px);background-position:center 25%;filter:blur(3px)}
+ .about:after{background:linear-gradient(#0a0a0c88,transparent 12%,#0a0a0cc9 clamp(165px,28svh,300px),#0a0a0c clamp(365px,60svh,600px))}
+ .about-copy{width:min(100%,620px);margin:auto;min-width:0}
+}

@@ -92,7 +92,7 @@ async function read(url,signal,limit){
 }
 function mount(video,tools,data,item,key,provider,overlay){
  const target=identify(data,item.name)
- const scope=key+':subs',preference=(window.accountPrefix||'')+'kphim:subtitle-mode'+(overlay?':cine':'')
+ const scope=key+':subs',preference=(window.accountPrefix||'')+'kphim:subtitle-mode'
  const get=(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}}
  const set=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}
  const panel=document.createElement('details')
@@ -101,8 +101,15 @@ function mount(video,tools,data,item,key,provider,overlay){
  tools.after(panel)
  if(overlay)panel.open=true
  const mode=panel.querySelector('select'),status=panel.querySelector('p'),retry=panel.querySelector('button'),summary=panel.querySelector('summary')
- mode.value=get(preference,overlay?'vie':'off')
- if(!mode.value&&get(preference,'')==='dual'){mode.value='vie';set(preference,'vie')}
+ let saved=get(preference,null)
+ const legacy=get(preference+':cine',null)
+ // A previous explicit Off wins when the old per-player choices disagree.
+ if(legacy!==null){
+  saved=saved==='off'||legacy==='off'?'off':saved??legacy
+  try{localStorage.setItem(preference,saved);localStorage.removeItem(preference+':cine')}catch{}
+ }
+ mode.value=saved??'off'
+ if(!mode.value&&saved==='dual'){mode.value='vie';set(preference,'vie')}
  if(!mode.value)mode.value='off'
  const parts=[],controller=new AbortController(),signal=controller.signal
  let track,listing,revision=0,disposed=false
@@ -173,6 +180,16 @@ function mount(video,tools,data,item,key,provider,overlay){
   },()=>{message.textContent='Không đọc được tiếng phim. Có thể chỉnh tay.'})
  }
  toggle.onchange=()=>{set(autoKey,toggle.checked?'on':'off');align();show()}
+ function disableUnrequestedTracks(){
+  if(disposed||overlay||mode.value!=='off')return
+  for(const textTrack of Array.from(video.textTracks||[])){
+   if(['subtitles','captions'].includes(textTrack.kind)&&textTrack.mode!=='disabled')textTrack.mode='disabled'
+  }
+ }
+ if(!overlay){
+  for(const name of ['addtrack','change'])video.textTracks.addEventListener(name,disableUnrequestedTracks,{signal})
+  for(const name of ['loadedmetadata','webkitbeginfullscreen','webkitendfullscreen'])video.addEventListener(name,disableUnrequestedTracks,{signal})
+ }
  function show(){
   if(disposed)return
   if(track){
@@ -182,7 +199,7 @@ function mount(video,tools,data,item,key,provider,overlay){
   }
   const groups=parts.filter(p=>p.enabled&&p.rows.length)
   if(overlay)return overlay(merge(groups))
-  if(!groups.length)return
+  if(!groups.length){disableUnrequestedTracks();return}
   if(!track)track=video.addTextTrack('subtitles','KPhim','und')
   track.mode='hidden'
   for(const cue of merge(groups.map(p=>({...p,offset:p.correction??p.offset})))){

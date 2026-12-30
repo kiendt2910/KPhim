@@ -83,6 +83,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  stage.className='movie-stage'
  stage.innerHTML='<details class="movie-settings"><summary aria-label="Cài đặt phụ đề và chất lượng" title="Phụ đề và chất lượng">⚙</summary><div class="movie-options"><div class="quality-slot">Chất lượng tự động</div></div></details>'
  const settings=stage.querySelector('details'),quality=stage.querySelector('.quality-slot')
+ const dialogClose=frame.closest('dialog')?.querySelector('#close')
  const screen=document.createElement('button')
  screen.type='button'
  screen.className='movie-screen'
@@ -157,7 +158,10 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  stage.addEventListener('pointerdown',event=>{if(event.target!==wake)reveal()},{signal})
  stage.addEventListener('pointermove',mouseMotion(reveal),{signal})
  stage.addEventListener('focusin',reveal,{signal})
- settings.addEventListener('toggle',reveal,{signal})
+ settings.addEventListener('toggle',()=>{
+  if(dialogClose)dialogClose.disabled=settings.open
+  reveal()
+ },{signal})
  video.addEventListener('play',reveal,{signal})
  video.addEventListener('pause',reveal,{signal})
 
@@ -177,6 +181,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  function dispose(){
   if(disposed)return
   closeExpandedMovie(stage)
+  if(dialogClose)dialogClose.disabled=false
   clearSubs?.()
   clearTimeout(idle)
   tools.remove()

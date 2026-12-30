@@ -66,7 +66,8 @@ try{
  console.log('PASS manual switch, isolated episodes, automatic fallback',await video().evaluate(v=>v.currentTime))
  vodCase='waiting'
  await p.goto(app+'/?vod#/tim?phim=m1000011&tap=2')
- await p.click('.resume-choice button:text("Xem tiếp")')
+ await p.waitForSelector('.providers [aria-pressed=true]:text("VSMOV")')
+ await p.click('button:text("VodPhim ·")')
  await p.waitForSelector('.providers [aria-pressed=true]:text("VodPhim")')
  await p.frameLocator('article iframe').getByText('Đang kết nối luồng phát...').waitFor()
  await p.waitForSelector('.providers [aria-pressed=true]:text("VSMOV")',{timeout:30000})

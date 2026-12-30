@@ -2,7 +2,52 @@ const films=[]
 const $=s=>document.querySelector(s), main=$('main'),modal=$('dialog'),box=$('article')
 const stored=(key,fallback)=>{try{const v=JSON.parse(localStorage[window.accountPrefix+key]);return v&&Array.isArray(v)===Array.isArray(fallback)&&typeof v==='object'?v:fallback}catch{return fallback}}
 let saved=stored('saved',[]),times=stored('times',{}),page=0,hero=0,query='',current=0,yt,timer
-const historyIds=()=>[...movies,...remote].filter(i=>(i<0?times[i]:times[i]?.t>2)).sort((a,b)=>times[b].date-times[a].date)
+const historyTTL=30*86400000
+function persistHistory(){
+ try{localStorage[window.accountPrefix+'times']=JSON.stringify(times)}catch{}
+}
+function expireHistory(){
+ for(const [id,row] of Object.entries(times)){
+  if(row?.date>Date.now()-historyTTL)continue
+  delete times[id]
+  if(Number(id)<0)try{
+   const prefix=positionKey(Number(id),'')
+   for(const key of Object.keys(localStorage))if(key.startsWith(prefix)){
+    localStorage.removeItem(key)
+    playbackPositions.delete(key)
+   }
+  }catch{}
+ }
+ persistHistory()
+}
+expireHistory()
+let historyError=false
+const sentHistory=new Map()
+function pushHistory(id,row){
+ const last=sentHistory.get(id)
+ if(id>0&&last&&Date.now()-last.date<60000)return
+ sentHistory.set(id,row)
+ const {episode,name,t,d}=row
+ fetch('/api/history',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+  body:JSON.stringify({id,episode,name,t:Math.floor(t||0),d:Math.floor(d||0)})})
+ .then(r=>{if(!r.ok)throw Error()}).catch(()=>{
+  if(sentHistory.get(id)===row)sentHistory.delete(id)
+  historyError=true
+ })
+}
+async function readHistory(){
+ try{
+  const response=await fetch('/api/history',{cache:'no-store',signal:AbortSignal.timeout(6000)})
+  if(!response.ok)throw Error()
+  for(const {id,episode,name,date,t,d} of (await response.json()).rows){
+   if(!Number.isSafeInteger(id)||!id||date<=Date.now()-historyTTL||times[id]?.date>=date||sentHistory.has(id))continue
+   times[id]=id<0?{episode,name,date}:{t,d,date}
+  }
+  persistHistory()
+ }catch{historyError=true}
+}
+const historyReady=readHistory()
+const historyIds=()=>[...movies,...remote].filter(i=>times[i]?.date>Date.now()-historyTTL&&(i<0||times[i]?.t>2)).sort((a,b)=>times[b].date-times[a].date)
 
 let filter='Tất cả',remote=[],shows=[],groups=new Map()
 const labels=new Map(),families=new Map()
@@ -16,7 +61,7 @@ let searchTimer,searchRequest
 const facets={genre:'',country:'',year:''}
 const clearFacets=()=>{for(const key in facets)facets[key]=''}
 let options
-const defaultSort=()=>page===3?'recent':'new'
+const defaultSort=()=>page===3?'recent':page===1?'week':'new'
 let sortMode=defaultSort()
 const collator=new Intl.Collator('vi',{numeric:true,sensitivity:'base'})
 function sortChoices(){
@@ -24,7 +69,7 @@ function sortChoices(){
  if([1,4].includes(page))choices.relevance=page===4?'Phù hợp nhất':'Đề xuất'
  if([2,3].includes(page))choices.recent=page===3?'Vừa xem':'Mới lưu'
  if([1,4].includes(page))
-  Object.assign(choices,{updated:'Vừa cập nhật',earliest:'Cập nhật cũ',week:'Hot tuần'})
+  Object.assign(choices,{updated:'Vừa cập nhật',earliest:'Cập nhật cũ',week:'Hot nhất'})
  if(page===3)choices.first='Xem lâu nhất trước'
  if(page===2)choices.first='Lưu lâu nhất trước'
  return {...choices,az:'Tên A → Z',za:'Tên Z → A'}
@@ -301,7 +346,7 @@ main.addEventListener('pointerover',e=>{
  const card=e.target.closest('.card[data-movie]')
  if(!card||card.contains(e.relatedTarget)||e.pointerType!=='mouse'||!matchMedia('(hover:hover)').matches)return
  hidePreview()
- previewTimer=setTimeout(()=>previewCard(card),380)
+ previewTimer=setTimeout(()=>{if(!drag&&card.matches(':hover'))previewCard(card)},380)
 })
 main.addEventListener('pointerout',e=>{
  const card=e.target.closest('.card')
@@ -314,7 +359,7 @@ main.addEventListener('keydown',e=>{
  }
 })
 addEventListener('resize',hidePreview)
-addEventListener('scroll',hidePreview,{capture:true,passive:true})
+addEventListener('scroll',()=>{if(preview)hidePreview()},{capture:true,passive:true})
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePreview()})
 let ratingObserver
 function watchRatings(){
@@ -362,12 +407,13 @@ function cards(ids,grid=false,variant=''){
  const season=meta?.part?partLabel(i):''
  const badge=grid?[season,progress].filter(Boolean).join(' · '):season
  const genres=displayGenres(i).slice(0,2).join(' · ')||(i>=9?films[i][9]:'')
- const resume=variant==='resume-shelf'
+ const resume=variant==='resume-shelf'||(grid&&page===3)
  const point=resume&&i<0&&t?.name?savedPosition(positionKey(i,t.name)):null
  const elapsed=point?.time??t?.t,duration=point?.duration??t?.d
  const percent=resume&&duration>0&&elapsed>0?Math.min(100,elapsed/duration*100):0
  const position=i<0?[t?.name?escapeText(t.name):'Mở lại tập',point?.time&&!percent?clockLabel(point.time):''].filter(Boolean).join(' · '):[i>=9?'Tập '+ep(i):'',Math.floor((t?.t||0)/60)+' phút'].filter(Boolean).join(' · ')
- const caption=resume?['▶',partLabel(i),position].filter(Boolean).join(' '):[films[i][2],format(i)].filter(Boolean).join(' · ')
+ const viewed=grid&&page===3&&t?.date?' · '+new Date(t.date).toLocaleDateString('vi-VN'):''
+ const caption=resume?['▶',partLabel(i),position].filter(Boolean).join(' ')+viewed:[films[i][2],format(i)].filter(Boolean).join(' · ')
  return `<button class="card" data-movie="${i}" aria-keyshortcuts="Alt+ArrowUp" onclick="${resume?(i<0?`current=${i};movieDetails(${i},true)`:`play(${i})`):`details(${i})`}"><span class="art"><img loading="lazy" src="${resume||variant==='wide-shelf'?thumb(i):posters.get(i)||thumb(i)}" alt="">${'<em>'+subtitle(i)+'</em>'}${badge?'<span class="collection-tag">'+badge+'</span>':''}${percent?'<span class="watch-progress" role="progressbar" aria-label="Đã xem" aria-valuenow="'+Math.round(percent)+'"><i style="width:'+percent+'%"></i></span>':''}</span><strong>${title(i)}</strong><span class="caption">${caption}</span><span class="genreline">${genres}</span></button>`
  }).join('')}</div>`
 }
@@ -379,19 +425,43 @@ function row(title,ids,variant=''){
  const params=shelfFilters[title]
  const more=params?'<a class="browse-shelf" href="#/kham-pha?'+new URLSearchParams(params.kind?{loai:params.kind}:{'quoc-gia':params.country})+'" aria-label="Xem tất cả '+title+'">Xem tất cả ›</a>':''
 
- return ids.length?`<section class="${variant}"><div class="rowhead"><h2>${title}</h2>${more}<div class="arrows"><button aria-label="Trước" onclick="slide(this,-1)">‹</button><button aria-label="Sau" onclick="slide(this,1)">›</button></div></div>${cards(ids,false,variant)}</section>`:''
+ return ids.length?`<section class="${variant}"><div class="rowhead"><h2>${title}</h2>${more}</div>${cards(ids,false,variant)}</section>`:''
 }
-function slide(b,n){
- const r=b.closest('section').lastElementChild
- const step=r.children[1]?.offsetLeft-r.children[0]?.offsetLeft
- const distance=step>0?step*Math.max(1,Math.floor((r.clientWidth+1)/step)):r.clientWidth
- r.scrollBy({left:n*distance,behavior:'instant'})
+// Native scrolling handles touch on rows. Mouse dragging also works on desktop.
+let drag=null
+main.addEventListener('dragstart',e=>{if(e.target.closest('.hero,.rail'))e.preventDefault()})
+main.addEventListener('pointerdown',e=>{
+ if(page||e.pointerType==='touch'||e.button!==0)return
+ const rail=e.target.closest('.rail')
+ if(!rail&&(!e.target.closest('.hero')||e.target.closest('button,a')))return
+ drag={x:e.clientX,y:e.clientY,left:rail?.scrollLeft,rail,id:e.pointerId}
+ heroTouch=drag
+})
+main.addEventListener('pointermove',e=>{
+ if(!drag||e.pointerId!==drag.id)return
+ const dx=e.clientX-drag.x
+ if(!drag.moved){
+  if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(e.clientY-drag.y))return
+  drag.moved=true
+  main.setPointerCapture(e.pointerId)
+  hidePreview()
+  drag.rail?.classList.add('dragging')
+ }
+ if(drag.rail)drag.rail.scrollLeft=drag.left-dx
+})
+function endDrag(e){
+ if(!drag||drag.id!==e.pointerId)return
+ const start=drag
+ drag=null;heroTouch=null
+ start.rail?.classList.remove('dragging')
+ if(e.type==='pointerup'&&start.moved&&!start.rail)swipeBanner(start,e)
 }
-function cycleHero(direction){
- const count=highlights.length
- if(count<2)return
- featureAt((hero+direction+count)%count,true)
- $('.hero [data-direction="'+direction+'"]')?.focus({preventScroll:true})
+for(const type of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(type,endDrag)
+function swipeBanner(start,t){
+ const dx=t.clientX-start.x,dy=t.clientY-start.y
+ if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.5)return
+ const n=Math.min(5,highlights.length)
+ if(n>1)featureAt((hero+(dx<0?1:-1)+n)%n,true)
 }
 function warmHero(){
  if(highlights.length)requestMeta(highlights[hero%highlights.length])
@@ -423,10 +493,7 @@ main.addEventListener('touchstart',e=>{
 main.addEventListener('touchend',e=>{
  const start=heroTouch;heroTouch=null
  if(!start||!e.changedTouches.length||page)return
- const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y
- if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.5)return
- const n=highlights.length
- if(n>1)featureAt((hero+(dx<0?1:-1)+n)%n,true)
+ swipeBanner(start,e.changedTouches[0])
 },{passive:true})
 main.addEventListener('touchcancel',()=>{heroTouch=null},{passive:true})
 
@@ -515,6 +582,7 @@ function render(){
    searchTimer=setTimeout(()=>browse(0),query.trim()?240:0)
   return
  }
+ if(page===3&&historyError&&!$('.history-error'))$('#results').insertAdjacentHTML('beforebegin','<p role="status" class="history-error">Chưa đồng bộ được lịch sử. Đang dùng dữ liệu trên thiết bị.</p>')
  const empty=page===2?'Bạn chưa lưu phim nào.':'Bạn chưa xem phim nào.'
  $('#results').innerHTML=ids.length?cards(ids,true):'<div class="no-results"><strong>'+empty+'</strong><button onclick="go(1)">Khám phá phim</button></div>'
  }
@@ -523,7 +591,7 @@ function render(){
  }
  const picks=highlights.slice(0,5)
  const selected=picks[hero%picks.length]
- const watched=historyIds().slice(0,20)
+ const watched=historyIds().filter(i=>!finished(times[i])).slice(0,20)
  const savedIds=saved.filter(i=>films[i]).slice(0,20)
  const related=watched.length?homeIds.filter(i=>!watched.includes(i)&&displayGenres(i).some(g=>displayGenres(watched[0]).includes(g))):[]
  const excluded=new Set([...watched,...savedIds,...highlights,...hotIds,...related])
@@ -560,11 +628,13 @@ function details(i){
  box.innerHTML=`<img loading="lazy" src="${thumb(i)}" alt=""><div><h2>${name}</h2>${info(i)}${picker(i)}</div>`
  modal.showModal()
 }
+function finished(row){return !!row?.d&&row.t>row.d-5}
 function remember(i,t,d){
  if(!Number.isFinite(d)||!d||!t)return
- if(t>d-5)delete times[i]
- else if(t>2)times[i]={t,d,date:Date.now()}
- localStorage[window.accountPrefix+'times']=JSON.stringify(times)
+ if(t<=2||yt?.getPlayerState?.()!==1)return
+ times[i]={t,d,date:Date.now()}
+ persistHistory()
+ pushHistory(i,times[i])
 }
 function initYT(){
  if(!modal.open||!$('#player')||!window.YT?.Player||yt)return
@@ -589,13 +659,13 @@ function askResume(label,point,proceed){
 function play(i,confirmed=false){
  sourceCheck?.abort()
  current=i
- if(!confirmed&&askResume(films[i][1],{time:times[i]?.t,duration:times[i]?.d},restart=>{
+ if(!confirmed&&!finished(times[i])&&askResume(films[i][1],{time:times[i]?.t,duration:times[i]?.d},restart=>{
   if(restart){delete times[i];localStorage[window.accountPrefix+'times']=JSON.stringify(times)}
   play(i,true)
  }))return
  markOpen(i,0)
  const page='https://www.youtube.com/watch?v='+films[i][5]
- const [id,name,,,,code]=films[i],start=Math.floor(times[i]?.t||0)
+ const [id,name,,,,code]=films[i],start=finished(times[i])?0:Math.floor(times[i]?.t||0)
  box.innerHTML=`<iframe title="${name}" id="player" allow="autoplay; fullscreen" allowfullscreen src="https://www.youtube.com/embed/${code}?enablejsapi=1&autoplay=1${subtitle(i)==='Engsub'?'':'&cc_lang_pref=vi&cc_load_policy=1'}&start=${start}&origin=${encodeURIComponent(location.origin)}"></iframe><div><strong>${name}</strong><p id="status">${films[i][9]+' · '+({Engsub:'Phụ đề tiếng Anh','Đa phụ đề':'Chọn tiếng Việt hoặc tiếng Anh trong mục phụ đề của trình phát'}[subtitle(i)]||'Vietsub theo nhà phát hành')}</p><p><a target="_blank" rel="noopener" href="${page}">Xem trên YouTube ↗</a></p>${picker(i)}</div>`
  modal.showModal()
  if(!$('#ytapi')){const s=document.createElement('script');s.id='ytapi';s.src='https://www.youtube.com/iframe_api';document.head.append(s)}
@@ -751,7 +821,6 @@ function spotlightPlaceholder(){
  return '<div class="hero hero-placeholder" aria-busy="'+spotlightPending+'"><div class="copy"><small>KPHIM</small><h1>'+ (spotlightPending?'Đang tải phim nổi bật':'Chưa tải được phim nổi bật')+'</h1>'+ (spotlightPending?'':'<div class="actions"><button onclick="loadSpotlight()">Thử lại</button></div>')+'</div></div>'
 }
 async function loadMovies(){
- const persisted=[...new Set([...saved,...Object.keys(times).map(Number)])].filter(i=>i<0).map(i=>-i)
  const shelves={'Anime':animeIds,'Cartoon':cartoonIds,'Hàn Quốc':koreaIds,'Nhật Bản':japanIds}
  const tasks=[loadSpotlight(),fetchLibrary({home:1}).then(({rows})=>{
   for(const row of rows){
@@ -761,11 +830,13 @@ async function loadMovies(){
   }
   if(!page&&!modal.open)render()
  })]
+ await historyReady
+ const persisted=[...new Set([...saved,...Object.keys(times).map(Number)])].filter(i=>i<0).map(i=>-i)
  if(persisted.some(id=>id<1000000))tasks.push(fetch('/api/movies').then(r=>r.json()).then(registerMovies))
  const more=persisted.filter(id=>id>=1000000)
  for(let i=0;i<more.length;i+=100)tasks.push(fetchLibrary({ids:more.slice(i,i+100)}).then(r=>registerMovies(r.rows)))
  await Promise.allSettled(tasks)
- if(persisted.length&&!modal.open&&![1,4,5].includes(page))render()
+ if((persisted.length||page===3||Object.keys(times).length)&&!modal.open&&![1,4,5].includes(page))render()
  if(modal.open&&current<0&&$('#related'))$('#related').innerHTML=relatedTitles(current)
 }
 document.addEventListener('error',e=>{
@@ -940,12 +1011,39 @@ function recordPlayerOpen(i){
  }catch{}
 }
 
+// The iframe may already be playing. The hint never switches sources by itself.
+function playbackHint(signal,notice,change,retry){
+ let pending,tip
+ function clear(){
+  clearTimeout(pending)
+  tip?.remove()
+ }
+ function wait(){
+  clear()
+  if(signal.aborted)return
+  pending=setTimeout(()=>{
+   if(!modal.open||!notice.isConnected||signal.aborted)return
+   tip=document.createElement('div')
+   tip.className='stream-hint'
+   tip.setAttribute('role','status')
+   tip.innerHTML='<span>Phim chưa chạy sau 20 giây?</span><button></button><button aria-label="Đóng gợi ý">×</button>'
+   const [action,close]=tip.querySelectorAll('button')
+   action.textContent=change?'Đổi nguồn':'Tải lại'
+   action.onclick=change||retry
+   close.onclick=clear
+   notice.closest('.source-line').before(tip)
+   if(!change)tip.querySelector('span').textContent='Chưa phát được? Tập này chỉ có một nguồn.'
+  },20000)
+ }
+ signal.addEventListener('abort',clear,{once:true})
+ return {wait,clear}
+}
 let sourceCheck
 function orderedSources(options){
  const primary=options.find(o=>o.provider==='PhimAPI'&&o.hls)
   ||options.find(o=>/^PhimAPI(?: \d+)?$/.test(o.provider)&&o.hls)
   ||options.find(o=>/^PhimAPI(?: \d+)?$/.test(o.provider))
- const rank=o=>o===primary?0:o.provider==='VodPhim'?1:o.provider==='VSMOV'?2:3
+ const rank=o=>o===primary?0:o.provider==='VSMOV'?1:o.provider==='VodPhim'?2:3
  return [...options].sort((a,b)=>rank(a)-rank(b))
 }
 function stream(i,requested,choice,failed=new Set(),confirmed=false){
@@ -986,10 +1084,13 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   failed.add(selected.url)
   const next=options.findIndex(o=>!failed.has(o.url))
   if(next!==-1)return stream(i,n,next,failed)
+  hint.clear()
   notice.textContent='Không còn nguồn khác cho tập này. Hãy thử lại sau.'
  }
  // A silent cross-origin player may be playing normally. Never time out an embed.
  frame.onerror=fail
+ const alternative=options.findIndex(o=>o.url!==selected.url&&!failed.has(o.url))
+ const hint=playbackHint(controller.signal,notice,alternative<0?null:()=>stream(i,n,alternative,failed),()=>stream(i,n,options.indexOf(selected)))
  if(canStartAt(selected)){
   const recovery=document.createElement('div')
   recovery.className='player-actions vod-recovery'
@@ -1013,9 +1114,10 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   }
   notice.after(recovery)
  }
- mountPlayback({id:i,data:sources.get(i),item,selected,frame,signal:controller.signal,
+ mountPlayback({id:i,data:sources.get(i),item,selected,frame,hint,signal:controller.signal,
   onDirectError:options.some(o=>o.url!==selected.url&&!failed.has(o.url))?fail:null,onEmbed(src){
   frame.src=src
+  hint.wait()
   if(options.length<2)return
   const params=new URLSearchParams({id:-i,check:1,episode:item.name,provider:selected.provider})
   fetch('/api/movies?'+params,{signal:controller.signal})
@@ -1026,7 +1128,8 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  recordPlayerOpen(i)
  modal.scrollTop=0
  times[i]={episode:n,provider:selected.provider,name:String(item.name),date:Date.now()}
- localStorage[window.accountPrefix+'times']=JSON.stringify(times)
+ persistHistory()
+ pushHistory(i,times[i])
 }
 loadMovies().catch(()=>console.warn('Movie catalog unavailable'))
 async function openAddress(){
@@ -1060,7 +1163,6 @@ function banner(i,picks){
  const featured=picks.slice(0,5)
  const bannerLabel=d?.reason==='weekly'?'XEM NHIỀU TRONG TUẦN':d?.reason==='trending'?'THỊNH HÀNH TUẦN NÀY':d?.reason==='recent'?'CẬP NHẬT GẦN ĐÂY':'PHIM NỔI BẬT'
  return `<div class="hero" style="--art:url('${thumb(i)}')">
- ${featured.length>1?"<div class=\"hero-controls\"><button aria-label=\"Phim nổi bật trước\" data-direction=\"-1\" onclick=\"cycleHero(-1)\">‹</button><button aria-label=\"Phim nổi bật sau\" data-direction=\"1\" onclick=\"cycleHero(1)\">›</button></div>":''}
  <div class="copy"><small><span>K</span> ${bannerLabel}</small>
  <h1>${name}</h1>
  <div class="meta"><b>${i>0?'YouTube':'Vietsub'}</b>${y}<i></i>${length}<i></i>${genres}</div>

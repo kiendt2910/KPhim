@@ -12,10 +12,17 @@ try{
   const errors=[]
   let broken=[],catalogGate=null,spotlightGate=null,spotlightMode='ready'
   p.on('pageerror',err=>errors.push(err.message))
+  const historyRows=new Map()
   await p.route('**/*',async route=>{
    const url=new URL(route.request().url())
    if(url.origin!=='https://fixture.test')return route.abort()
    const path=url.pathname
+   if(path==='/api/history'){
+    if(route.request().method()==='GET')return route.fulfill({json:{rows:[...historyRows.values()]}})
+    const row=route.request().postDataJSON()
+    historyRows.set(row.id,{...row,date:Date.now()})
+    return route.fulfill({status:204})
+   }
    if(path==='/api/login')return route.fulfill({json:{admin:true}})
    if(path==='/api/catalog'){
     if(catalogGate)await catalogGate
@@ -49,31 +56,38 @@ try{
   assert.doesNotMatch(await p.locator('main').innerText(),/Sintel|Big Buck Bunny|Agent 327/)
   assert.doesNotMatch(await p.locator('.hero').innerText(),/Sintel/)
   releaseSpotlight();spotlightGate=null
-  await p.waitForSelector('.hero-controls')
+  await p.waitForSelector('.hero .dots')
+  assert.equal(await p.locator('.hero-controls,.arrows').count(),0)
   assert.equal(await p.locator('.hero .actions button').count(),3)
   assert.equal(await p.locator('.hero .dots button').count(),5)
   assert.equal(await p.evaluate(()=>{const h=document.querySelector('.hero').getBoundingClientRect();return [...document.querySelectorAll('.hero .actions button,.hero-controls button,.hero .dots button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=h.left&&r.right<=h.right&&r.top>=h.top&&r.bottom<=h.bottom&&r.height>=44})}),true)
   await p.waitForSelector('.rail .card')
-  const latency=await p.evaluate(()=>{
-   const hero=()=>document.querySelector('.hero h1').textContent
-   const rail=[...document.querySelectorAll('.rail')].find(r=>r.scrollWidth>r.clientWidth)
-   const title=hero(),start=performance.now()
-   document.querySelector('[data-direction="1"]').click()
-   if(hero()===title)throw Error('No immediate hero change')
-   document.querySelector('[data-direction="-1"]').click()
-   if(hero()!==title)throw Error('Hero reverse failed')
-   rail.closest('section').querySelector('.arrows button:last-child').click()
-   if(rail.scrollLeft<=0)throw Error('No immediate row change')
-   return performance.now()-start
-  })
-  console.log(width,'hero next/back + row scroll ms',latency)
-  assert.ok(latency<1000)
+  const title=()=>p.locator('.hero h1').innerText()
+  const initialTitle=await title()
+  const drag=async(x,y,end)=>{
+   await p.mouse.move(x,y)
+   await p.mouse.down()
+   await p.mouse.move(end,y,{steps:5})
+   await p.mouse.up()
+  }
+  const heroBox=await p.locator('.hero').boundingBox()
+  await drag(width-38,heroBox.y+27,40)
+  assert.notEqual(await title(),initialTitle)
+  await drag(40,heroBox.y+27,width-38)
+  assert.equal(await title(),initialTitle)
+  const rails=p.locator('.rail')
+  const rail=rails.nth(await rails.evaluateAll(els=>els.findIndex(el=>el.scrollWidth>el.clientWidth)))
+  await rail.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+  const rect=await rail.boundingBox()
+  await drag(rect.x+rect.width-30,rect.y+28,rect.x+10)
+  assert.ok(await rail.evaluate(el=>el.scrollLeft>0))
+  assert.equal(await p.locator('dialog[open]').count(),0)
+  await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}))
   if(width<=700){
    const nav=p.locator('.mobile-nav')
    const tabs=nav.locator('button')
    const selected=()=>nav.locator('[aria-current=page]').allTextContents()
    assert.equal(await tabs.count(),5)
-   assert.ok(await p.evaluate(()=>document.querySelector('.dots button:last-child').getBoundingClientRect().right<=document.querySelector('.hero-controls').getBoundingClientRect().left))
    assert.ok(await p.locator('.hero .dots button').evaluateAll(buttons=>buttons.every(b=>b.offsetWidth>=44)))
    assert.ok(await tabs.evaluateAll(btns=>btns.every(b=>{
     const r=b.getBoundingClientRect()
@@ -86,6 +100,7 @@ try{
    }
    await nav.getByRole('button',{name:'Thư viện'}).click()
    await p.click('.no-results button')
+   assert.equal(await p.inputValue('#sort'),'week')
    await p.click('[data-filter="TV Shows"]')
    assert.ok(await p.locator('.filters .selected').evaluate(el=>el.getBoundingClientRect().right<=innerWidth))
    await nav.getByRole('button',{name:'Trang chủ'}).click()
@@ -143,6 +158,7 @@ try{
   await p.click('.providers button:text("VSMOV")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),'about:blank#vs')
   assert.match(await p.evaluate(()=>location.hash),/tap=2$/)
+  assert.equal(historyRows.get(-1000101)?.name,'Tập 2')
   broken=['VodPhim']
   await p.click('.providers button:text("VodPhim")')
   await p.waitForSelector('article [role=status]:text("Đã chuyển")')
@@ -269,6 +285,17 @@ try{
   assert.match(await p.locator('#detailPlay').innerText(),/71/)
   await p.click('#detailPlay')
   await p.waitForFunction(()=>location.hash.includes('tap=71'))
+  // A fresh device restores episode 71 and expires only old viewing data.
+  await p.evaluate(()=>{
+   localStorage.times=JSON.stringify({'-1000999':{episode:0,date:Date.now()-31*86400000}})
+   localStorage.setItem(positionKey(-1000999,'1'),'{"time":12}')
+  })
+  await p.goto('https://fixture.test/?fresh#/lich-su')
+  await p.waitForSelector('#results [data-movie="-1000103"]')
+  const restored=await p.evaluate(()=>[JSON.parse(localStorage.times)[-1000103].episode,
+   Object.hasOwn(JSON.parse(localStorage.times),'-1000999'),localStorage.getItem(positionKey(-1000999,'1'))])
+  assert.deepEqual(restored,[70,false,null])
+  assert.match(await p.locator('#results [data-movie="-1000103"] .caption').innerText(),/71/)
   assert.deepEqual(errors,[])
   console.log(width,'PASS')
   await p.close()

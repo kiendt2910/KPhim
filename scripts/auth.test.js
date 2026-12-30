@@ -15,7 +15,7 @@ test('login gate',async()=>{
  assert.equal((await send('POST',{user:'admin',password:''})).code,503)
  process.env.ADMIN_PASSWORD='test-only-value'
  for(const path of ['/','/app.js','/index.html','/login/x'])assert.equal((await visit(path)).status,303,path)
- for(const path of ['/api/library','/api/movies?id=1','/api/popularity'])assert.equal((await visit(path)).status,401,path)
+ for(const path of ['/api/library','/api/movies?id=1','/api/popularity','/api/history'])assert.equal((await visit(path)).status,401,path)
  for(const path of ['/login.html','/api/login','/api/sync'])assert.ok(passed(await visit(path)),path)
  assert.equal((await send('POST',{user:'admin',password:'wrong'})).code,401)
  assert.equal((await send('POST',null)).code,401)

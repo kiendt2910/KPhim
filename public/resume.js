@@ -36,7 +36,7 @@ function loadHls(){
  })
  return loadingHls
 }
-function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed}){
+function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,onEmbed}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
  info.className='position-info'
@@ -102,6 +102,9 @@ function mountPlayback({id,data,item,selected,frame,signal,onDirectError,onEmbed
 
  stage.prepend(video)
  frame.replaceWith(stage)
+ hint.wait()
+ for(const event of ['playing','canplay','pause','ended'])video.addEventListener(event,hint.clear,{signal})
+ video.addEventListener('waiting',()=>{if(!video.paused)hint.wait()},{signal})
  video.addEventListener('pointerdown',()=>{settings.open=false})
  stage.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&settings.open){

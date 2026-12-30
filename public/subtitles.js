@@ -97,11 +97,12 @@ function mount(video,tools,data,item,key,provider,overlay){
  const set=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}
  const panel=document.createElement('details')
  panel.className='caption-panel'
- panel.innerHTML='<summary>Phụ đề rời</summary><label>Hiển thị <select aria-label="Chế độ phụ đề"><option value="off">Tắt</option><option value="dual">Song ngữ Anh – Việt</option><option value="eng">English</option><option value="vie">Tiếng Việt</option></select></label><div class="caption-langs"></div><p role="status"></p><button type="button">Thử tải lại</button><small>Số âm hiện sớm, số dương hiện muộn. Phụ đề đã in trên phim luôn hiển thị. Nếu phim đã có Vietsub, có thể chỉ bật English. Nguồn phụ đề rời: OpenSubtitles qua Stremio.</small>'
+ panel.innerHTML='<summary>Phụ đề rời</summary><label>Hiển thị <select aria-label="Chế độ phụ đề"><option value="off">Tắt</option><option value="eng">English</option><option value="vie">Tiếng Việt</option></select></label><div class="caption-langs"></div><p role="status"></p><button type="button">Thử tải lại</button><small>Số âm hiện sớm, số dương hiện muộn. Phụ đề đã in trên phim luôn hiển thị. Nếu phim đã có Vietsub, có thể chỉ bật English. Nguồn phụ đề rời: OpenSubtitles qua Stremio.</small>'
  tools.after(panel)
  if(overlay)panel.open=true
  const mode=panel.querySelector('select'),status=panel.querySelector('p'),retry=panel.querySelector('button'),summary=panel.querySelector('summary')
  mode.value=get(preference,overlay?'vie':'off')
+ if(!mode.value&&get(preference,'')==='dual'){mode.value='vie';set(preference,'vie')}
  if(!mode.value)mode.value='off'
  const parts=[],controller=new AbortController(),signal=controller.signal
  let track,listing,revision=0,disposed=false
@@ -262,7 +263,7 @@ function mount(video,tools,data,item,key,provider,overlay){
   retry.hidden=true
   for(const p of parts){
    p.correction=null
-   p.enabled=mode.value==='dual'||mode.value===p.lang
+   p.enabled=mode.value===p.lang
    p.row.hidden=!p.enabled
    p.select.hidden=!p.select.length
   }

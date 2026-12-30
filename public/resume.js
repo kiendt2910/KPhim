@@ -36,6 +36,18 @@ function loadHls(){
  })
  return loadingHls
 }
+function movieScreenIcon(button,on){
+ button.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(on?'M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5':'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5')+'"/></svg>'
+ button.title=on?'Thu nhỏ':'Toàn màn hình'
+ button.setAttribute('aria-label',button.title)
+ button.setAttribute('aria-pressed',String(on))
+}
+function movieLockIcon(button,on){
+ button.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM12 15v2M8 10V7a4 4 0 0 1 8 0'+(on?'v3':'')+'"/></svg>'
+ button.title=on?'Mở khóa điều khiển':'Khóa điều khiển'
+ button.setAttribute('aria-label',button.title)
+ button.setAttribute('aria-pressed',String(on))
+}
 function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,onEmbed}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
@@ -74,23 +86,49 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  lock.type='button'
  lock.className='movie-lock'
  const icon=path=>'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'
- screen.innerHTML=icon('M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5')
+ movieScreenIcon(screen,false)
  settings.querySelector('summary').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z')
  stage.append(lock)
+ let idle
+ const isExpanded=()=>document.fullscreenElement===stage||stage.classList.contains('movie-expanded')||video.webkitDisplayingFullscreen===true
+ function reveal(){
+  if(stage.classList.contains('touch-locked'))return
+  stage.classList.remove('idle')
+  video.controls=true
+  clearTimeout(idle)
+  if((!video.paused||isExpanded())&&!settings.open)idle=setTimeout(()=>{
+   if(settings.open||stage.classList.contains('touch-locked'))return
+   stage.classList.add('idle')
+   video.controls=false
+  },5000)
+ }
  function setLocked(on){
   settings.open=false
+  clearTimeout(idle)
   stage.classList.toggle('touch-locked',on)
+  stage.classList.remove('idle')
   video.controls=!on
-  lock.setAttribute('aria-pressed',String(on))
-  lock.title=on?'Mở khóa điều khiển':'Khóa điều khiển'
-  lock.setAttribute('aria-label',lock.title)
-  lock.innerHTML=icon('M5 10h14v11H5zM12 15v2M8 10V7a4 4 0 0 1 8 0'+(on?'v3':''))
+  movieLockIcon(lock,on)
+  if(!on)reveal()
  }
  setLocked(false)
  lock.onclick=()=>setLocked(!stage.classList.contains('touch-locked'))
- document.addEventListener('fullscreenchange',()=>{
-  if(document.fullscreenElement!==stage)setLocked(false)
- },{signal})
+ function screenChanged(){
+  const on=isExpanded()
+  movieScreenIcon(screen,on)
+  if(!on)setLocked(false)
+  else reveal()
+ }
+ document.addEventListener('fullscreenchange',screenChanged,{signal})
+ stage.addEventListener('movie-viewchange',screenChanged,{signal})
+ video.addEventListener('webkitbeginfullscreen',screenChanged,{signal})
+ video.addEventListener('webkitendfullscreen',screenChanged,{signal})
+ if(matchMedia('(pointer:coarse)').matches&&video.webkitEnterFullscreen){
+  const webMode=document.createElement('button')
+  webMode.type='button';webMode.className='movie-web-mode';webMode.textContent='Xem ngang trong web (có khóa)'
+  webMode.onclick=()=>{settings.open=false;expandMovie(stage)}
+  quality.before(webMode)
+ }
 
  stage.prepend(video)
  frame.replaceWith(stage)
@@ -105,16 +143,12 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
    settings.querySelector('summary').focus()
   }
  })
- let idle
- function reveal(){
-  stage.classList.remove('idle')
-  clearTimeout(idle)
-  if(!video.paused)idle=setTimeout(()=>stage.classList.add('idle'),3000)
- }
- stage.addEventListener('pointermove',reveal)
- stage.addEventListener('pointerdown',reveal)
- video.addEventListener('play',reveal)
- video.addEventListener('pause',reveal)
+ stage.addEventListener('pointerdown',reveal,{signal})
+ stage.addEventListener('focusin',reveal,{signal})
+ settings.addEventListener('toggle',reveal,{signal})
+ video.addEventListener('play',reveal,{signal})
+ video.addEventListener('pause',reveal,{signal})
+
  const tools=document.createElement('div')
  tools.className='playback-tools'
  tools.innerHTML='<button type="button">Toàn màn hình (F)</button><span>K / Space · Phát hoặc dừng &nbsp; J / L · Tua 10 giây &nbsp; ← / → · Tua 5 giây &nbsp; M · Tắt tiếng</span>'
@@ -239,30 +273,73 @@ document.addEventListener('fullscreenchange',syncMovieOrientation)
 let expandedMovie=null
 function closeExpandedMovie(target){
  if(!expandedMovie||target&&expandedMovie.target!==target)return false
- const {target:stage,dialog,exit,previous}=expandedMovie
+ const {target:stage,dialog,previous,cleanup}=expandedMovie
  expandedMovie=null
+ cleanup?.()
  stage.classList.remove('movie-expanded')
- dialog.classList.remove('movie-viewport','movie-wide')
- exit.remove()
+ const screen=stage.querySelector('.movie-screen')
+ if(screen)movieScreenIcon(screen,false)
+ dialog.classList.remove('movie-viewport','movie-wide','movie-overlay-idle','movie-overlay-locked')
+ stage.dispatchEvent(new Event('movie-viewchange'))
  if(previous?.isConnected&&dialog.open)previous.focus({preventScroll:true})
  return true
 }
 function expandMovie(target){
  const dialog=target.closest('dialog[open]'),article=target.closest('article')
- if(!dialog||!article||target.parentElement!==article)return
+ if(!dialog||!article||target.parentElement!==article||expandedMovie)return
  const display=window.screen,short=Math.min(display.width,display.height)
  const wide=short>0&&Math.max(display.width,display.height)/short>=1.55
- const exit=document.createElement('button')
- exit.type='button';exit.className='movie-expanded-exit'
- exit.textContent='Thu nhỏ'
- exit.setAttribute('aria-label','Thoát toàn màn hình')
- exit.onclick=()=>closeExpandedMovie()
- expandedMovie={target,dialog,exit,previous:document.activeElement}
+ const previous=document.activeElement
+ const own=target.querySelector('.movie-screen')
+ let cleanup,exit=own
+ if(own)movieScreenIcon(own,true)
  target.classList.add('movie-expanded')
  dialog.classList.add('movie-viewport')
  dialog.classList.toggle('movie-wide',wide)
- article.append(exit)
- exit.focus({preventScroll:true})
+ if(!own){
+  exit=article.querySelector('.embedded-full,.cine-full')||document.createElement('button')
+  const parent=exit.parentNode,next=exit.nextSibling,html=exit.innerHTML,label=exit.getAttribute('aria-label'),title=exit.title,oldClick=exit.onclick
+  exit.type='button';exit.classList.add('movie-expanded-exit')
+  movieScreenIcon(exit,true);exit.onclick=()=>closeExpandedMovie()
+  article.append(exit)
+  const lock=document.createElement('button'),wake=document.createElement('button')
+  lock.type='button';lock.className='movie-overlay-lock';movieLockIcon(lock,false)
+  wake.type='button';wake.className='movie-overlay-wake';wake.tabIndex=-1;wake.setAttribute('aria-label','Hiện điều khiển')
+  article.append(wake,lock)
+  let locked=false,timer
+  function reveal(){
+   if(locked)return
+   dialog.classList.remove('movie-overlay-idle')
+   clearTimeout(timer)
+   timer=setTimeout(()=>dialog.classList.add('movie-overlay-idle'),5000)
+  }
+  lock.onclick=()=>{
+   locked=!locked;clearTimeout(timer)
+   dialog.classList.toggle('movie-overlay-locked',locked)
+   dialog.classList.remove('movie-overlay-idle')
+   movieLockIcon(lock,locked)
+   if(!locked)reveal()
+  }
+  wake.onclick=reveal
+  const activity=e=>{if(e.target!==wake)reveal()}
+  article.addEventListener('pointerdown',activity)
+  article.addEventListener('focusin',activity)
+  cleanup=()=>{
+   clearTimeout(timer)
+   article.removeEventListener('pointerdown',activity)
+   article.removeEventListener('focusin',activity)
+   wake.remove();lock.remove()
+   exit.classList.remove('movie-expanded-exit')
+   exit.innerHTML=html;exit.title=title;exit.onclick=oldClick
+   if(label===null)exit.removeAttribute('aria-label');else exit.setAttribute('aria-label',label)
+   exit.removeAttribute('aria-pressed')
+   if(parent)parent.insertBefore(exit,next?.parentNode===parent?next:null);else exit.remove()
+  }
+  reveal()
+ }
+ expandedMovie={target,dialog,previous,cleanup}
+ target.dispatchEvent(new Event('movie-viewchange'))
+ exit?.focus({preventScroll:true})
 }
 document.addEventListener('cancel',e=>{
  if(expandedMovie&&e.target===expandedMovie.dialog){e.preventDefault();closeExpandedMovie()}
@@ -276,6 +353,8 @@ async function toggleMovieScreen(player){
  const target=player.closest('.movie-stage,.cine-stage')||player
  try{
   if(document.fullscreenElement){await document.exitFullscreen();return}
+  if(player.webkitDisplayingFullscreen&&player.webkitExitFullscreen){player.webkitExitFullscreen();return}
+  if(matchMedia('(pointer:coarse)').matches&&(!document.fullscreenEnabled||!target.requestFullscreen||!window.screen.orientation?.lock)&&player.webkitEnterFullscreen&&player.webkitSupportsFullscreen!==false){player.webkitEnterFullscreen();return}
   if(matchMedia('(pointer:coarse)').matches&&
    (!document.fullscreenEnabled||!target.requestFullscreen||!window.screen.orientation?.lock)){
    expandMovie(target);return
@@ -353,8 +432,8 @@ function mountCine({id,data,item,selected,frame,hint,signal,notice,next}){
  full.onclick=()=>toggleMovieScreen(frame)
  full.hidden=!document.fullscreenEnabled&&!matchMedia('(pointer:coarse)').matches
  const exit=document.createElement('button')
- exit.textContent='Thu nhỏ'
- exit.onclick=()=>document.exitFullscreen()
+ movieScreenIcon(exit,true)
+ exit.onclick=()=>toggleMovieScreen(frame)
  stage.append(exit)
  let cues=[],time=-1,lastWrite=0,stopped=false
  function paint(){

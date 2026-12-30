@@ -78,3 +78,52 @@ test('fullscreen button on browser: wide phone rotates, compact tablet does not'
   }
  }finally{await browser.close()}
 })
+
+test('iPhone-style fallback fills rotated viewport without replacing media',async()=>{
+ const {chromium}=await import('playwright')
+ const browser=await chromium.launch({channel:'chrome'})
+ try{
+  for(const [width,height,wide,embedded,reject] of [[390,844,true,false,false],[390,844,true,true,false],[768,1024,false,false,false],[844,390,true,false,false],[390,844,true,false,true]]){
+   const p=await browser.newPage({viewport:{width,height},screen:{width,height},isMobile:true,hasTouch:true})
+   try{
+    await p.addInitScript(reject=>{
+     Object.defineProperty(screen,'orientation',{configurable:true,value:reject?{type:'portrait-primary',lock:async()=>{throw Error('denied')},unlock:()=>{}}:{type:'portrait-primary'}})
+     if(!reject)Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false})
+    },reject)
+    const media=embedded?'<iframe title="Fixture"></iframe>':'<section class="movie-stage"><video></video><button class="movie-screen">Fullscreen</button></section>'
+    await p.route('**/*',r=>r.request().url()==='https://iphone-fixture.test/'?
+     r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><dialog><button id="close">Close</button><article>'+media+'<div id="info"><button id="full">Fullscreen</button></div></article></dialog>'}):r.abort())
+    await p.goto('https://iphone-fixture.test/')
+    await p.addStyleTag({content:readFileSync(new URL('../public/style.css',import.meta.url),'utf8')})
+    await p.addStyleTag({content:readFileSync(new URL('../public/layout.css',import.meta.url),'utf8')})
+    await p.addScriptTag({content:code})
+    await p.evaluate(()=>{
+     document.querySelector('dialog').showModal()
+     window.originalMedia=document.querySelector('video,iframe')
+     for(const button of document.querySelectorAll('#full,.movie-screen'))
+      button.onclick=()=>toggleMovieScreen(window.originalMedia)
+    })
+    await p.locator(embedded?'#full':'.movie-screen').click()
+    await p.waitForSelector('dialog.movie-viewport')
+    assert.equal(await p.locator('dialog.movie-viewport').count(),1)
+    assert.equal(await p.locator('dialog.movie-wide').count(),wide?1:0)
+    const measured=await p.evaluate(()=>{
+     const article=document.querySelector('article'),r=article.getBoundingClientRect()
+     return {w:Math.round(r.width),h:Math.round(r.height),
+      localWidth:article.clientWidth,localHeight:article.clientHeight,
+      same:document.querySelector('video,iframe')===window.originalMedia,
+      infoHidden:getComputedStyle(document.querySelector('#info')).display==='none'}
+    })
+    assert.deepEqual(measured,{w:width,h:height,localWidth:wide&&height>width?height:width,localHeight:wide&&height>width?width:height,same:true,infoHidden:true})
+    await p.locator('.movie-expanded-exit').click()
+    assert.equal(await p.locator('dialog.movie-viewport,.movie-expanded').count(),0)
+    assert.equal(await p.locator('#info').isVisible(),true)
+    assert.equal(await p.evaluate(()=>document.querySelector('video,iframe')===window.originalMedia),true)
+    await p.locator(embedded?'#full':'.movie-screen').click()
+    await p.waitForSelector('dialog.movie-viewport')
+    await p.evaluate(()=>document.querySelector('dialog').close())
+    await p.waitForFunction(()=>!document.querySelector('.movie-viewport'))
+   }finally{await p.close()}
+  }
+ }finally{await browser.close()}
+})

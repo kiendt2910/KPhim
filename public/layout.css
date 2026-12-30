@@ -488,3 +488,16 @@ article>.cine-stage{position:relative;padding:0;background:black;width:100%;aspe
 .cine-stage span:empty,.cine-stage:not(:fullscreen) button,.cine-full[hidden]{display:none}
 .cine-stage button{position:absolute;top:10px;right:12px;background:#111c;padding:0 14px;border-radius:12px}
 .cine-full{padding:0 15px;border-radius:12px;background:#ffffff20}
+
+/* Fullscreen inside the page keeps the original media element and controls intact. */
+dialog.movie-viewport{position:fixed;inset:0;margin:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;border-radius:0;overflow:hidden;background:#000}
+dialog.movie-viewport #close{display:none}
+dialog.movie-viewport article{position:absolute;inset:auto;top:50%;left:50%;width:100vw;height:100vh;height:100dvh;transform:translate(-50%,-50%);padding:0;margin:0;display:block;background:#000;overflow:hidden}
+dialog.movie-viewport article>:not(.movie-expanded,.movie-expanded-exit){display:none!important}
+dialog.movie-viewport article>.movie-expanded{width:100%;height:100%;max-height:none;aspect-ratio:auto;padding:0;margin:0;object-fit:contain}
+dialog.movie-viewport .movie-expanded :is(video,iframe){width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:contain}
+dialog.movie-viewport .movie-expanded-exit{position:absolute;z-index:5;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));min-height:44px;padding:0 12px;border-radius:10px;background:#111d;color:white;border:1px solid #ffffff45}
+.embedded-full{min-height:44px;padding:0 15px;border-radius:12px;background:#ffffff20}
+@media(orientation:portrait){
+ dialog.movie-viewport.movie-wide article{width:100vh;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}
+}

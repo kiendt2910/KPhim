@@ -45,6 +45,13 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   const saved=savedPosition(key)
   const src=startURL(selected,saved)
   info.textContent=message+(src!==selected.url?' Đã gửi mốc '+clockLabel(saved.time)+' cho VodPhim.':'')
+  if(matchMedia('(pointer:coarse)').matches){
+   const full=document.createElement('button')
+   full.type='button';full.className='embedded-full';full.textContent='To\u00e0n m\u00e0n h\u00ecnh (KPhim)'
+   full.onclick=()=>toggleMovieScreen(frame)
+   info.before(full)
+   signal.addEventListener('abort',()=>{closeExpandedMovie(frame);full.remove()},{once:true})
+  }
   onEmbed(src)
  }
  const saved=savedPosition(key)
@@ -123,6 +130,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  }
  function dispose(){
   if(disposed)return
+  closeExpandedMovie(stage)
   clearSubs?.()
   clearTimeout(idle)
   tools.remove()
@@ -213,18 +221,69 @@ function syncMovieOrientation(){
     try{orientation.unlock()}catch{}
     rotatedMovie=null
    }
-  }catch{ /* Native fullscreen remains usable when rotation is unsupported. */ }
+  }catch{
+   // If the browser refuses rotation in native fullscreen, keep the same player in the in-page view.
+   if(document.fullscreenElement===desired&&document.exitFullscreen&&matchMedia('(orientation:portrait)').matches){
+    try{
+     await document.exitFullscreen()
+     if(!document.fullscreenElement&&desired.isConnected)expandMovie(desired)
+    }catch{}
+   }
+  }
  })
  return orientationQueue
 }
 document.addEventListener('fullscreenchange',syncMovieOrientation)
 
+// In-page fullscreen for browsers (notably iPhone) without orientation locking.
+let expandedMovie=null
+function closeExpandedMovie(target){
+ if(!expandedMovie||target&&expandedMovie.target!==target)return false
+ const {target:stage,dialog,exit,previous}=expandedMovie
+ expandedMovie=null
+ stage.classList.remove('movie-expanded')
+ dialog.classList.remove('movie-viewport','movie-wide')
+ exit.remove()
+ if(previous?.isConnected&&dialog.open)previous.focus({preventScroll:true})
+ return true
+}
+function expandMovie(target){
+ const dialog=target.closest('dialog[open]'),article=target.closest('article')
+ if(!dialog||!article||target.parentElement!==article)return
+ const display=window.screen,short=Math.min(display.width,display.height)
+ const wide=short>0&&Math.max(display.width,display.height)/short>=1.55
+ const exit=document.createElement('button')
+ exit.type='button';exit.className='movie-expanded-exit'
+ exit.textContent='Thu nhỏ'
+ exit.setAttribute('aria-label','Thoát toàn màn hình')
+ exit.onclick=()=>closeExpandedMovie()
+ expandedMovie={target,dialog,exit,previous:document.activeElement}
+ target.classList.add('movie-expanded')
+ dialog.classList.add('movie-viewport')
+ dialog.classList.toggle('movie-wide',wide)
+ article.append(exit)
+ exit.focus({preventScroll:true})
+}
+document.addEventListener('cancel',e=>{
+ if(expandedMovie&&e.target===expandedMovie.dialog){e.preventDefault();closeExpandedMovie()}
+},true)
+document.addEventListener('close',e=>{
+ if(expandedMovie&&e.target===expandedMovie.dialog)closeExpandedMovie()
+},true)
+
 async function toggleMovieScreen(player){
+ if(closeExpandedMovie())return
+ const target=player.closest('.movie-stage,.cine-stage')||player
  try{
-  if(document.fullscreenElement)await document.exitFullscreen()
-  else if(player.requestFullscreen)await (player.closest('.movie-stage')||player).requestFullscreen()
-  else player.webkitEnterFullscreen?.()
- }catch{player.webkitEnterFullscreen?.()}
+  if(document.fullscreenElement){await document.exitFullscreen();return}
+  if(matchMedia('(pointer:coarse)').matches&&
+   (!document.fullscreenEnabled||!target.requestFullscreen||!window.screen.orientation?.lock)){
+   expandMovie(target);return
+  }
+  if(target.requestFullscreen)await target.requestFullscreen()
+  else if(player.webkitEnterFullscreen)player.webkitEnterFullscreen()
+  else expandMovie(target)
+ }catch{expandMovie(target)}
 }
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return
@@ -291,8 +350,8 @@ function mountCine({id,data,item,selected,frame,hint,signal,notice,next}){
  full.textContent='Toàn màn hình có phụ đề'
  full.className='cine-full'
  notice.after(full)
- full.onclick=()=>stage.requestFullscreen().catch(()=>{notice.textContent='Trình duyệt không hỗ trợ toàn màn hình có phụ đề.'})
- full.hidden=!document.fullscreenEnabled
+ full.onclick=()=>toggleMovieScreen(frame)
+ full.hidden=!document.fullscreenEnabled&&!matchMedia('(pointer:coarse)').matches
  const exit=document.createElement('button')
  exit.textContent='Thu nhỏ'
  exit.onclick=()=>document.exitFullscreen()
@@ -309,7 +368,7 @@ function mountCine({id,data,item,selected,frame,hint,signal,notice,next}){
   if(caption.textContent!==text)caption.textContent=text
  }
  const dispose=KPhimSubs.mount(frame,full,data,item,key,'CineSrc',rows=>{cues=rows;paint()})
- signal.addEventListener('abort',dispose,{once:true})
+ signal.addEventListener('abort',()=>{closeExpandedMovie(stage);dispose()},{once:true})
  window.addEventListener('message',event=>{
   if(stopped||event.origin!==url.origin||event.source!==frame.contentWindow||!frame.isConnected)return
   const {type,currentTime,duration,season,episode}=event.data||{}

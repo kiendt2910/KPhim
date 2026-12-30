@@ -500,7 +500,7 @@ dialog.movie-viewport .movie-expanded-exit{position:absolute;z-index:5;top:max(8
 }
 
 /* Five-second idle controls; lock leaves only the unlock control. */
-.movie-stage.idle :is(.movie-settings:not([open]),.movie-screen,.movie-lock):not(:focus-visible):not(:has(:focus-visible)){visibility:hidden;pointer-events:none}
+.movie-stage.idle :is(.movie-settings:not([open]),.movie-screen,.movie-lock):not(:focus-visible):not(:has(:focus-visible)){display:none!important;pointer-events:none}
 .movie-stage.touch-locked .movie-lock{visibility:visible;pointer-events:auto}
 .movie-web-mode{min-height:44px;width:100%;padding:8px 12px;margin-bottom:9px;border-radius:9px;background:#ffffff18}
 dialog.movie-viewport article>:not(.movie-expanded,.movie-expanded-exit,.movie-overlay-lock,.movie-overlay-wake){display:none!important}
@@ -512,3 +512,10 @@ dialog.movie-overlay-idle .movie-overlay-wake,dialog.movie-overlay-locked .movie
 dialog.movie-overlay-idle :is(.movie-expanded-exit,.movie-overlay-lock),dialog.movie-overlay-locked .movie-expanded-exit{display:none!important;pointer-events:none}
 
 .movie-stage.touch-locked .movie-screen,.movie-stage.touch-locked .movie-settings{display:none!important}
+
+/* Every KPhim-owned fullscreen control follows the same idle/lock state. */
+.cine-stage:fullscreen :is(.movie-wrapper-exit,.movie-overlay-lock){position:absolute;z-index:8;top:max(8px,env(safe-area-inset-top));width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:13px;background:#111d;color:#fff;border:1px solid #ffffff45}
+.cine-stage:fullscreen .movie-overlay-lock{left:max(8px,env(safe-area-inset-left));right:auto}
+.cine-stage:fullscreen .movie-overlay-wake{display:none;position:absolute;inset:0;z-index:6;width:100%;height:100%;background:transparent;border:0;padding:0}
+.cine-stage:fullscreen:is(.movie-overlay-idle,.movie-overlay-locked) .movie-overlay-wake{display:block}
+.cine-stage:fullscreen.movie-overlay-idle :is(.movie-wrapper-exit,.movie-overlay-lock),.cine-stage:fullscreen.movie-overlay-locked .movie-wrapper-exit{display:none!important;pointer-events:none}

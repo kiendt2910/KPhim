@@ -48,6 +48,14 @@ function movieLockIcon(button,on){
  button.setAttribute('aria-label',button.title)
  button.setAttribute('aria-pressed',String(on))
 }
+function mouseMotion(reveal){
+ let x,y
+ return event=>{
+  if(event.pointerType!=='mouse'||event.clientX===x&&event.clientY===y)return
+  x=event.clientX;y=event.clientY
+  reveal()
+ }
+}
 function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,onEmbed}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
@@ -144,6 +152,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   }
  })
  stage.addEventListener('pointerdown',reveal,{signal})
+ stage.addEventListener('pointermove',mouseMotion(reveal),{signal})
  stage.addEventListener('focusin',reveal,{signal})
  settings.addEventListener('toggle',reveal,{signal})
  video.addEventListener('play',reveal,{signal})
@@ -284,6 +293,42 @@ function closeExpandedMovie(target){
  if(previous?.isConnected&&dialog.open)previous.focus({preventScroll:true})
  return true
 }
+// Shared parent-owned chrome for both in-page fullscreen and fullscreen wrappers.
+function attachMovieOverlay(container,host,exit){
+ const lock=document.createElement('button'),wake=document.createElement('button')
+ lock.type='button';lock.className='movie-overlay-lock';movieLockIcon(lock,false)
+ wake.type='button';wake.className='movie-overlay-wake';wake.tabIndex=-1;wake.setAttribute('aria-label','Hiện điều khiển')
+ host.append(wake,lock)
+ let locked=false,timer
+ function reveal(){
+  if(locked)return
+  container.classList.remove('movie-overlay-idle')
+  clearTimeout(timer)
+  timer=setTimeout(()=>container.classList.add('movie-overlay-idle'),5000)
+ }
+ lock.onclick=()=>{
+  locked=!locked;clearTimeout(timer)
+  container.classList.toggle('movie-overlay-locked',locked)
+  container.classList.remove('movie-overlay-idle')
+  movieLockIcon(lock,locked)
+  if(!locked)reveal()
+ }
+ wake.onclick=reveal
+ const activity=e=>{if(e.target!==wake)reveal()}
+ const motion=mouseMotion(reveal)
+ host.addEventListener('pointerdown',activity)
+ host.addEventListener('focusin',activity)
+ host.addEventListener('pointermove',motion)
+ reveal()
+ return ()=>{
+  clearTimeout(timer)
+  container.classList.remove('movie-overlay-locked','movie-overlay-idle')
+  host.removeEventListener('pointerdown',activity)
+  host.removeEventListener('focusin',activity)
+  host.removeEventListener('pointermove',motion)
+  wake.remove();lock.remove()
+ }
+}
 function expandMovie(target){
  const dialog=target.closest('dialog[open]'),article=target.closest('article')
  if(!dialog||!article||target.parentElement!==article||expandedMovie)return
@@ -302,40 +347,15 @@ function expandMovie(target){
   exit.type='button';exit.classList.add('movie-expanded-exit')
   movieScreenIcon(exit,true);exit.onclick=()=>closeExpandedMovie()
   article.append(exit)
-  const lock=document.createElement('button'),wake=document.createElement('button')
-  lock.type='button';lock.className='movie-overlay-lock';movieLockIcon(lock,false)
-  wake.type='button';wake.className='movie-overlay-wake';wake.tabIndex=-1;wake.setAttribute('aria-label','Hiện điều khiển')
-  article.append(wake,lock)
-  let locked=false,timer
-  function reveal(){
-   if(locked)return
-   dialog.classList.remove('movie-overlay-idle')
-   clearTimeout(timer)
-   timer=setTimeout(()=>dialog.classList.add('movie-overlay-idle'),5000)
-  }
-  lock.onclick=()=>{
-   locked=!locked;clearTimeout(timer)
-   dialog.classList.toggle('movie-overlay-locked',locked)
-   dialog.classList.remove('movie-overlay-idle')
-   movieLockIcon(lock,locked)
-   if(!locked)reveal()
-  }
-  wake.onclick=reveal
-  const activity=e=>{if(e.target!==wake)reveal()}
-  article.addEventListener('pointerdown',activity)
-  article.addEventListener('focusin',activity)
+  const disposeOverlay=attachMovieOverlay(dialog,article,exit)
   cleanup=()=>{
-   clearTimeout(timer)
-   article.removeEventListener('pointerdown',activity)
-   article.removeEventListener('focusin',activity)
-   wake.remove();lock.remove()
+   disposeOverlay()
    exit.classList.remove('movie-expanded-exit')
    exit.innerHTML=html;exit.title=title;exit.onclick=oldClick
    if(label===null)exit.removeAttribute('aria-label');else exit.setAttribute('aria-label',label)
    exit.removeAttribute('aria-pressed')
    if(parent)parent.insertBefore(exit,next?.parentNode===parent?next:null);else exit.remove()
   }
-  reveal()
  }
  expandedMovie={target,dialog,previous,cleanup}
  target.dispatchEvent(new Event('movie-viewchange'))
@@ -434,7 +454,14 @@ function mountCine({id,data,item,selected,frame,hint,signal,notice,next}){
  const exit=document.createElement('button')
  movieScreenIcon(exit,true)
  exit.onclick=()=>toggleMovieScreen(frame)
+ exit.classList.add('movie-wrapper-exit')
  stage.append(exit)
+ let disposeFullscreenChrome
+ document.addEventListener('fullscreenchange',()=>{
+  disposeFullscreenChrome?.();disposeFullscreenChrome=null
+  if(document.fullscreenElement===stage)disposeFullscreenChrome=attachMovieOverlay(stage,stage,exit)
+ },{signal})
+ signal.addEventListener('abort',()=>disposeFullscreenChrome?.(),{once:true})
  let cues=[],time=-1,lastWrite=0,stopped=false
  function paint(){
   let lo=0,hi=cues.length

@@ -199,7 +199,7 @@ function applyMeta(i,m){
   if(m.genres?.length)f.genre=m.genres.join(' · ')
   if(!page&&highlights[hero]===i&&$('.hero')&&!$('.hero').contains(document.activeElement)){
    $('.hero').outerHTML=banner(i,highlights)
-   loadTitle(i)
+   requestMeta(i)
   }
  }
 }
@@ -248,31 +248,12 @@ function filmMeta(i,key=labels.get(i)?.ratingKey){
     const m=result?.meta
     if(!m||m.type+'/'+m.id!==key)return null
     const rating=Number(m.imdbRating)
-    return {rating:rating>0&&rating<=10?rating.toFixed(1):null,logo:m.logo,description:String(m.description||'').slice(0,220)}
+    return {rating:rating>0&&rating<=10?rating.toFixed(1):null,description:String(m.description||'').slice(0,220)}
    }).catch(()=>{ratingCache.delete(key);return null})
   if(ratingCache.size>=200)ratingCache.delete(ratingCache.keys().next().value)
   ratingCache.set(key,request)
  }
  return ratingCache.get(key)
-}
-async function loadTitle(i){
- const heading=$('.hero h1')
- if(!heading||navigator.connection?.saveData)return
- requestMeta(i)
- const data=metadataById.get(i)?.logo?metadataById.get(i):await filmMeta(i)
- if(!heading.isConnected||!data?.logo)return
- let url
- try{url=new URL(data.logo)}catch{return}
- if(url.protocol!=='https:'||!['images.metahub.space','image.tmdb.org','images.cinemeta.live','images.cinemeta.io'].includes(url.hostname))return
- const logo=new Image()
- logo.alt=heading.textContent
- logo.referrerPolicy='no-referrer'
- logo.onload=()=>{
-  if(!heading.isConnected||logo.naturalWidth<80||logo.naturalHeight<20)return
-  heading.replaceChildren(logo)
-  heading.classList.add('has-logo')
- }
- logo.src=url.href
 }
 let preview,previewTimer
 function hidePreview(){
@@ -413,14 +394,15 @@ function cycleHero(direction){
  $('.hero [data-direction="'+direction+'"]')?.focus({preventScroll:true})
 }
 function warmHero(){
- if(highlights.length)loadTitle(highlights[hero%highlights.length])
+ if(highlights.length)requestMeta(highlights[hero%highlights.length])
  const ids=highlights.slice(0,5)
  if(ids.length<2)return
  if(navigator.connection?.saveData)return
  for(const direction of [-1,1]){
   const img=new Image()
   img.fetchPriority='low'
-  img.src=thumb(ids[(hero+direction+ids.length)%ids.length])
+  const next=ids[(hero+direction+ids.length)%ids.length]
+  img.src=thumb(next)
  }
 }
 let heroTimer,heroTouch=null
@@ -734,11 +716,13 @@ async function loadSpotlight(){
  try{
   const {rows,trackingEnabled}=await fetchLibrary({spotlight:1})
   popularityEnabled=trackingEnabled===true
-  hotIds.splice(0,hotIds.length,...registerMovies(rows.filter(r=>r.trend>0).sort((a,b)=>a.trend-b.trend)))
+  const trending=registerMovies(rows.filter(r=>r.trend>0).sort((a,b)=>a.trend-b.trend))
   const picks=chooseSpotlight(rows)
   features.clear()
   for(const r of picks)features.set(-r.id,{...r.data,reason:r.reason})
-  highlights.splice(0,highlights.length,...registerMovies(picks));hero=0
+  const ids=registerMovies(picks)
+  hotIds.splice(0,hotIds.length,...trending)
+  highlights.splice(0,highlights.length,...ids);hero=0
  }catch{console.warn('Spotlight unavailable')}
  finally{spotlightPending=false;if(!page&&!modal.open)render()}
 }
@@ -943,6 +927,33 @@ function orderedSources(options){
  const rank=o=>o===primary?0:o.provider==='VodPhim'?1:o.provider==='VSMOV'?2:3
  return [...options].sort((a,b)=>rank(a)-rank(b))
 }
+// Cross-origin embeds do not expose playback state. Only arm this for
+// automatic selection. An explicit choice, interaction or fullscreen wins.
+function watchVod(frame,box,next,skip,signal){
+ const label=box.querySelector('span')
+ const keep=document.createElement('button')
+ keep.textContent='Giữ VodPhim'
+ box.append(keep)
+ let remaining=20
+ const stop=()=>{
+  clearInterval(timer)
+  keep.remove()
+  label.textContent='Đang giữ VodPhim'
+ }
+ const paint=()=>{label.textContent='Tự chuyển sang '+next+' sau '+remaining+' giây nếu chưa tương tác.'}
+ const timer=setInterval(()=>{
+  if(signal.aborted||!frame.isConnected||document.activeElement===frame||document.fullscreenElement)return stop()
+  if(document.hidden)return
+  if(--remaining<=0){stop();skip();return}
+  paint()
+ },1000)
+ paint()
+ keep.onclick=stop
+ signal.addEventListener('abort',stop,{once:true})
+ frame.addEventListener('focus',stop,{signal})
+ window.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement===frame)stop()},0),{signal})
+ document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)stop()},{signal})
+}
 function stream(i,requested,choice,failed=new Set(),confirmed=false){
  sourceCheck?.abort()
  let n=requested??times[i]?.episode??0
@@ -988,12 +999,14 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
   const recovery=document.createElement('div')
   recovery.className='player-actions vod-recovery'
   recovery.innerHTML='<span>Kẹt ở bước kết nối?</span><button>Tải lại VodPhim</button>'
-  recovery.querySelector('button').onclick=()=>stream(i,n,options.indexOf(selected),failed)
+  recovery.querySelector('button').onclick=()=>stream(i,n,options.indexOf(selected),new Set([...failed].filter(url=>url!==selected.url)))
   if(options.some(o=>o.url!==selected.url&&!failed.has(o.url))){
    const skip=document.createElement('button')
    skip.textContent='Thử nguồn kế tiếp'
    skip.onclick=fail
    recovery.append(skip)
+   const next=options.find(o=>o.url!==selected.url&&!failed.has(o.url))
+   if(choice===undefined||failed.size)watchVod(frame,recovery,next.provider,fail,controller.signal)
   }
   notice.after(recovery)
  }
@@ -1039,9 +1052,7 @@ function featureAt(n,automatic=false){
 function banner(i,picks){
  const [,name,y,m,g,,blurb]=films[i]
  const d=features.get(i)
- const dune=d?.original==='Dune: Part Two'
- const heading=dune?'<span>Hành Tinh Cát</span><span class="part">Phần Hai</span>':name
- const synopsis=films[i][6]||(dune?'Giữa sa mạc Arrakis, Paul Atreides sát cánh cùng Chani và người Fremen. Cuộc chiến báo thù buộc anh chọn giữa tình yêu và số phận của cả vũ trụ.':escapeText(d?.description||'')||blurb)
+ const synopsis=films[i][6]||escapeText(d?.description||'')||blurb
  const playAction=i<0?'current='+i+';movieDetails('+i+',true)':'play('+i+')'
  const genres=metadataById.get(i)?.genres?.length?displayGenres(i).slice(0,2).join(' · '):d?.genre?escapeText(d.genre.split(' · ').slice(0,2).join(' · ')):g
  const length=d?escapeText(String(d.duration||m)):m+' phút'
@@ -1050,7 +1061,7 @@ function banner(i,picks){
  return `<div class="hero" style="--art:url('${thumb(i)}')">
  ${featured.length>1?"<div class=\"hero-controls\"><button aria-label=\"Phim nổi bật trước\" data-direction=\"-1\" onclick=\"cycleHero(-1)\">‹</button><button aria-label=\"Phim nổi bật sau\" data-direction=\"1\" onclick=\"cycleHero(1)\">›</button></div>":''}
  <div class="copy"><small><span>K</span> ${bannerLabel}</small>
- <h1 class="${dune?'dune':name.length>13?'long':''}">${heading}</h1>
+ <h1>${name}</h1>
  <div class="meta"><b>${i>0?'YouTube':'Vietsub'}</b>${y}<i></i>${length}<i></i>${genres}</div>
  <p>${synopsis}</p>
  <div class="actions">

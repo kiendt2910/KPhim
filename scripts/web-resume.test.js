@@ -8,11 +8,12 @@ try{
   const p=await browser.newPage({viewport:{width,height:860},isMobile:width===390,hasTouch:width===390,reducedMotion:"reduce"})
   p.setDefaultTimeout(9000)
   const errors=[]
+  let logoRequests=0
   let movie=false,broken=false,missing=false
   const probes=[]
   const requests=[]
   p.on('pageerror',err=>errors.push(err.message))
-  await p.route('**/*',r=>{
+  await p.route('**/*',async r=>{
    const u=new URL(r.request().url()),file=u.pathname
    if(u.hostname==='playembed.vip'||file.endsWith('.m3u8'))requests.push(u.href)
    if(!broken&&u.hostname==='media.test'&&u.search==='?a')return r.fulfill({
@@ -29,6 +30,7 @@ try{
     return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{subtitles}})
    }
    if(u.hostname==='subs5.strem.io')return r.fulfill({headers:{'access-control-allow-origin':'*'},body:'1\n00:00:02,000 --> 00:00:12,000\n'+file.split('/').pop()})
+   if(u.hostname==='images.metahub.space')logoRequests++
    if(u.hostname==='images.metahub.space')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="72"><text y="40">Popular</text></svg>'})
    if(file==='/meta/movie/tt0241527.json')return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{meta:{id:'tt0241527',type:'movie',logo:'https://images.metahub.space/logo/medium/tt0241527/img'}}})
    if(u.hostname==='v3-cinemeta.strem.io')return r.fulfill({headers:{'access-control-allow-origin':'*'},json:{meta:{id:'tt0168366',type:'series',imdbRating:'7.6'}}})
@@ -81,7 +83,8 @@ try{
   assert.equal(await p.locator('#accountPanel').isVisible(),false)
   for(const title of ['Phim Hàn Quốc','Phim Nhật Bản','Anime Vietsub','Cartoon · Hoạt hình quốc tế'])
    await p.getByRole('heading',{name:title,exact:true}).waitFor()
-  await p.locator('.hero h1 img[alt="Popular"]').waitFor()
+  assert.equal(await p.locator('.hero h1').innerText(),'Popular')
+  assert.equal(await p.locator('.hero h1 img').count(),0)
   await p.click('.hero [data-direction="1"]')
   assert.equal(await p.locator('.hero h1').innerText(),'Newer')
   await p.click('.hero [data-direction="-1"]')
@@ -215,6 +218,7 @@ try{
   assert.equal((await (await checked).json()).state,'unknown')
   await p.waitForSelector('.providers [aria-pressed=true]:text("VodPhim")')
   assert.equal(await p.locator('article iframe').getAttribute('src'),'https://playembed.vip/player/demo/sub?t=71')
+  assert.equal(await p.getByRole('button',{name:'Giữ VodPhim'}).count(),0)
   const oldFrame=await p.locator('article iframe').elementHandle()
   await p.click('button:text("Tải lại VodPhim")')
   assert.equal(await oldFrame.evaluate(el=>el.isConnected),false)
@@ -272,6 +276,26 @@ try{
   broken=false
   await p.reload()
   await active('VodPhim')
+  await p.locator('article iframe').focus()
+  await p.waitForSelector('.vod-recovery span:text("Đang giữ VodPhim")')
+  await p.reload()
+  await active('VodPhim')
+  await p.click('button:text("Giữ VodPhim")')
+  assert.equal(await p.locator('.vod-recovery span').innerText(),'Đang giữ VodPhim')
+  await p.reload()
+  await active('VodPhim')
+  await p.waitForSelector('.providers [aria-pressed=true]:text("VSMOV")',{timeout:30000})
+  assert.match(await p.locator('article strong').first().innerText(),/Full/)
+  await p.click('button:text("VodPhim ·")')
+  await active('VodPhim')
+  assert.equal(await p.getByRole('button',{name:'Giữ VodPhim'}).count(),0)
+  await p.goto('https://fixture.test/')
+  await p.waitForSelector('.hero h1:text("Popular")')
+  assert.equal(logoRequests,0)
+  assert.equal(await p.locator('.hero h1').innerText(),'Popular')
+  await p.click('.hero [data-direction="1"]')
+  await p.click('.hero [data-direction="-1"]')
+  assert.equal(await p.locator('.hero h1').innerText(),'Popular')
   assert.deepEqual(errors,[])
   console.log(width,'PASS resume, manual switch, episode isolation, priority, fatal HLS, movie fallback, exhaustion, missing source')
   await p.close()

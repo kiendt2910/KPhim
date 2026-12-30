@@ -477,9 +477,6 @@ dialog.movie-viewport article>.movie-expanded{width:100%;height:100%;max-height:
 dialog.movie-viewport .movie-expanded :is(video,iframe){width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:contain}
 dialog.movie-viewport .movie-expanded-exit{position:absolute;z-index:5;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));min-height:44px;padding:0 12px;border-radius:10px;background:#111d;color:white;border:1px solid #ffffff45}
 .embedded-full{min-height:44px;padding:0 15px;border-radius:12px;background:#ffffff20}
-@media(orientation:portrait){
- dialog.movie-viewport.movie-wide article{width:100vh;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}
-}
 
 /* A transparent touch target avoids relying on events from mobile native video controls. */
 .movie-stage .movie-wake{display:none;position:absolute;inset:0;z-index:1;width:100%;height:100%;padding:0;border:0;background:transparent;touch-action:manipulation}

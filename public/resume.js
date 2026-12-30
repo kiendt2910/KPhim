@@ -327,43 +327,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  }).catch(()=>fallback())
 }
 
-// Use the physical screen ratio, not the browser viewport or movie's ratio.
-let rotatedMovie=null,orientationQueue=Promise.resolve()
-function syncMovieOrientation(){
- const target=document.fullscreenElement
- const display=window.screen,orientation=display.orientation
- const shortSide=Math.min(display.width,display.height)
- const wide=shortSide>0&&Math.max(display.width,display.height)/shortSide>=1.55
- const desired=target?.closest('dialog[open] article')&&wide&&
-  matchMedia('(pointer:coarse)').matches&&orientation?.lock&&orientation?.unlock?target:null
- orientationQueue=orientationQueue.then(async()=>{
-  if(rotatedMovie&&rotatedMovie!==desired){
-   try{orientation.unlock()}catch{}
-   rotatedMovie=null
-  }
-  if(!desired||rotatedMovie===desired||document.fullscreenElement!==desired)return
-  try{
-   await orientation.lock('landscape')
-   rotatedMovie=desired
-   if(document.fullscreenElement!==desired){
-    try{orientation.unlock()}catch{}
-    rotatedMovie=null
-   }
-  }catch{
-   // If the browser refuses rotation in native fullscreen, keep the same player in the in-page view.
-   if(document.fullscreenElement===desired&&document.exitFullscreen&&matchMedia('(orientation:portrait)').matches){
-    try{
-     await document.exitFullscreen()
-     if(!document.fullscreenElement&&desired.isConnected)expandMovie(desired)
-    }catch{}
-   }
-  }
- })
- return orientationQueue
-}
-document.addEventListener('fullscreenchange',syncMovieOrientation)
-
-// In-page fullscreen for browsers (notably iPhone) without orientation locking.
+// In-page fullscreen for browsers without the standard fullscreen API.
 let expandedMovie=null
 function closeExpandedMovie(target){
  if(!expandedMovie||target&&expandedMovie.target!==target)return false
@@ -373,7 +337,7 @@ function closeExpandedMovie(target){
  stage.classList.remove('movie-expanded')
  const screen=stage.querySelector('.movie-screen')
  if(screen)movieScreenIcon(screen,false)
- dialog.classList.remove('movie-viewport','movie-wide','movie-overlay-idle','movie-overlay-locked')
+ dialog.classList.remove('movie-viewport','movie-overlay-idle','movie-overlay-locked')
  stage.dispatchEvent(new Event('movie-viewchange'))
  if(previous?.isConnected&&dialog.open)previous.focus({preventScroll:true})
  return true
@@ -416,15 +380,12 @@ function attachMovieOverlay(container,host,exit){
 function expandMovie(target){
  const dialog=target.closest('dialog[open]'),article=target.closest('article')
  if(!dialog||!article||target.parentElement!==article||expandedMovie)return
- const display=window.screen,short=Math.min(display.width,display.height)
- const wide=short>0&&Math.max(display.width,display.height)/short>=1.55
  const previous=document.activeElement
  const own=target.querySelector('.movie-screen')
  let cleanup,exit=own
  if(own)movieScreenIcon(own,true)
  target.classList.add('movie-expanded')
  dialog.classList.add('movie-viewport')
- dialog.classList.toggle('movie-wide',wide)
  if(!own){
   exit=article.querySelector('.embedded-full')||document.createElement('button')
   const parent=exit.parentNode,next=exit.nextSibling,html=exit.innerHTML,label=exit.getAttribute('aria-label'),title=exit.title,oldClick=exit.onclick
@@ -459,12 +420,7 @@ async function toggleMovieScreen(player){
   if(document.fullscreenElement){await document.exitFullscreen();return}
   if(player.webkitDisplayingFullscreen&&player.webkitExitFullscreen){player.webkitExitFullscreen();return}
 
-  if(matchMedia('(pointer:coarse)').matches&&
-   (!document.fullscreenEnabled||!target.requestFullscreen||!window.screen.orientation?.lock)){
-   expandMovie(target);return
-  }
-  if(target.requestFullscreen)await target.requestFullscreen()
-  else if(player.webkitEnterFullscreen)player.webkitEnterFullscreen()
+  if(document.fullscreenEnabled&&target.requestFullscreen)await target.requestFullscreen()
   else expandMovie(target)
  }catch{expandMovie(target)}
 }

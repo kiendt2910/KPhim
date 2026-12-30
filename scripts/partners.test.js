@@ -89,3 +89,17 @@ test('unknown or conflicting season never maps to an arbitrary season',()=>{
  d.episodes[0].server_data[0].link_embed='https://s4.streamvsmov.com/video/abc'
  assert.equal(parsePartner('vs','demo',d).record.key,'source:vs:demo')
 })
+
+test('combine PhimAPI and permitted Nguồn C even when PhimAPI is available',async t=>{
+ let allowed=true
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.startsWith('https://phimapi.com/phim/'))return Response.json({episodes:[{server_name:'Vietsub',server_data:[{name:'01',link_embed:'https://player.phimapi.com/player/?url=https://example.org/1'}]}]})
+  if(url.startsWith('https://phim.nguonc.com/'))return Response.json({movie:{episodes:[{server_name:'Vietsub',items:[{name:'Tập 1',embed:'https://embed.streamc.xyz/embed.php?hash=one'}]}]}})
+  return new Response(null,{headers:allowed?{}:{'x-frame-options':'DENY'}})
+ })
+ const row={sources:[{provider:'kk',slug:'a'},{provider:'nc',slug:'b'}]}
+ const providers=async()=> (await resolve(row)).items[0].options.map(o=>o.provider)
+ assert.deepEqual(await providers(),['PhimAPI','Nguồn C'])
+ allowed=false
+ assert.deepEqual(await providers(),['PhimAPI'])
+})

@@ -190,12 +190,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  stage.addEventListener('movie-viewchange',screenChanged,{signal})
  video.addEventListener('webkitbeginfullscreen',screenChanged,{signal})
  video.addEventListener('webkitendfullscreen',screenChanged,{signal})
- if(matchMedia('(pointer:coarse)').matches&&video.webkitEnterFullscreen){
-  const webMode=document.createElement('button')
-  webMode.type='button';webMode.className='movie-web-mode';webMode.textContent='Xem ngang trong web (có khóa)'
-  webMode.onclick=()=>{settings.open=false;expandMovie(stage)}
-  quality.before(webMode)
- }
+
 
  let tap
  video.addEventListener('touchend',e=>{
@@ -463,7 +458,7 @@ async function toggleMovieScreen(player){
  try{
   if(document.fullscreenElement){await document.exitFullscreen();return}
   if(player.webkitDisplayingFullscreen&&player.webkitExitFullscreen){player.webkitExitFullscreen();return}
-  if(matchMedia('(pointer:coarse)').matches&&(!document.fullscreenEnabled||!target.requestFullscreen||!window.screen.orientation?.lock)&&player.webkitEnterFullscreen&&player.webkitSupportsFullscreen!==false){player.webkitEnterFullscreen();return}
+
   if(matchMedia('(pointer:coarse)').matches&&
    (!document.fullscreenEnabled||!target.requestFullscreen||!window.screen.orientation?.lock)){
    expandMovie(target);return
@@ -497,16 +492,25 @@ document.addEventListener('keydown',e=>{
  }
 })
 function qualityMenu(hls,tools){
- const label=document.createElement('label')
- label.textContent='Chất lượng '
- const select=document.createElement('select')
- select.add(new Option('Tự động','-1'))
- hls.levels.map((l,i)=>({height:l.height,rate:Math.round(l.bitrate/1000),i}))
+ const levels=hls.levels.map((l,i)=>({height:l.height,rate:Math.round(l.bitrate/1000),i}))
   .sort((a,b)=>b.height-a.height||b.rate-a.rate)
-  .forEach(({height,rate,i})=>select.add(new Option([height?height+'p':'',rate?rate+' kb/s':''].filter(Boolean).join(' · ')||'Mức '+(i+1),String(i))))
- select.disabled=hls.levels.length<2
- if(select.disabled&&hls.levels.length===1)select.selectedIndex=1
- select.onchange=()=>{hls.currentLevel=Number(select.value)}
- label.append(select)
- tools.replaceChildren(label)
+ if(!levels.length)return
+ const settings=tools.closest('details')
+ tools.replaceChildren()
+ if(levels.length>1)levels.unshift({i:-1})
+ for(const {height,rate,i} of levels){
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent=i===-1?'Tự động':[height?height+'p':'',rate?rate+' kb/s':''].filter(Boolean).join(' · ')||'Mức '+(i+1)
+  button.dataset.level=i
+  button.disabled=levels.length===1
+  button.setAttribute('aria-pressed',String(button.disabled||i===-1))
+  button.onclick=()=>{
+   hls.currentLevel=i
+   for(const b of tools.children)b.setAttribute('aria-pressed',String(b===button))
+   settings.open=false
+   settings.querySelector('summary').focus({preventScroll:true})
+  }
+  tools.append(button)
+ }
 }

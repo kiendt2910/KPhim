@@ -2,7 +2,7 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-const fixture=part=>({id:1000100+part,part,family:'tv:demo',label:'Bộ kiểm thử',genres:['Hành động','Tâm lý'],playable:true,
+const fixture=part=>({id:1000100+part,part,providers:part===2?['vs']:['vod','vs'],family:'tv:demo',label:'Bộ kiểm thử',genres:['Hành động','Tâm lý'],playable:true,
  data:{name:'Cùng tên (Phần '+part+')',kind:'Phim bộ',year:2020+part,progress:'12 tập'}})
 const browser=await chromium.launch({channel:'chrome'})
 try{
@@ -46,7 +46,7 @@ try{
     return route.fulfill({json:{rows:params.has('spotlight')?[]:[fixture(1)]}})
    }
    if(path==='/api/movies'&&url.searchParams.get('id')==='1000103')return route.fulfill({json:{items:Array.from({length:130},(_,n)=>({name:'Tập '+(n+1),url:'about:blank'})),provider:'Fixture'}})
-   if(path==='/api/movies')return route.fulfill({json:{items:[1,2,3].map(n=>({name:'Tập '+n,url:'about:blank',options:[{provider:'VodPhim',url:'about:blank'},{provider:'VSMOV',url:'about:blank#vs'}]})),provider:'Fixture'}})
+   if(path==='/api/movies')return route.fulfill({json:{items:[1,2,3].map(n=>({name:'Tập '+n,url:'about:blank',options:[{provider:'VodPhim',url:'about:blank'},{provider:'VSMOV',url:'about:blank#vs'}].filter(o=>o.provider==='VSMOV'||(url.searchParams.get('id')!=='1000102'&&n!==1))})),provider:'Fixture'}})
    if(path.endsWith('.webp'))return route.fulfill({path:'public/fallback.svg'})
    if(['/','/about-background.jpg','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js','/fallback.svg'].includes(path))return route.fulfill({path:'public'+(path==='/'?'/index.html':path)})
    return route.abort()
@@ -171,8 +171,17 @@ try{
   await p.click('.like-film')
   assert.equal(await p.locator('.like-film').getAttribute('aria-pressed'),'true')
   assert.ok(await p.locator('.film-info').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
-  await p.click('.source-choice summary')
-  await p.selectOption('#sourcePick','VSMOV')
+  const selected=p.locator('#sourceTabs [aria-pressed=true]')
+  assert.equal(await selected.innerText(),'VSMOV (2 phần)')
+  await p.selectOption('.switcher','-1000102')
+  await p.click('#sourceTabs button:text("VodPhim")')
+  await p.waitForSelector('#sourceNote:text("không có Mùa 2")')
+  assert.equal(await p.locator('.switcher').inputValue(),'-1000101')
+  assert.equal(await p.locator('.switcher option:text("Mùa 2")').count(),0)
+  assert.deepEqual(await p.locator('.episodes button').allTextContents(),['Tập 2','Tập 3'])
+  await p.click('#sourceTabs button:text("VSMOV")')
+  assert.equal(await p.locator('.switcher').inputValue(),'-1000101')
+  assert.equal(await p.locator('#sourceNote').innerText(),'')
   await p.locator('.episodes button').nth(1).click()
   await p.selectOption('.providers select',{label:'VSMOV'})
   assert.equal(await p.locator('article iframe').getAttribute('src'),'about:blank#vs')
@@ -294,7 +303,7 @@ try{
   // A fresh title starts its first available episode from the top CTA.
   await p.goto('https://fixture.test/#/tim?phim=m1000104')
   await p.waitForSelector('#detailPlay:enabled')
-  assert.equal(await p.locator('#detailPlay').innerText(),'▶\nXem ngay')
+  assert.match(await p.locator('#detailPlay').innerText(),/Xem ngay/)
   assert.equal(await p.evaluate(()=>{const b=document.querySelector('#detailPlay'),h=document.querySelector('dialog').getBoundingClientRect(),r=b.getBoundingClientRect();return r.top<h.bottom&&r.height>=44&&b.compareDocumentPosition(document.querySelector('#parts'))&4}),4)
   await p.click('#detailPlay')
   await p.waitForFunction(()=>location.hash.includes('tap=1'))

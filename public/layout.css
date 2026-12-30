@@ -249,7 +249,6 @@ article :is(video,iframe):fullscreen{width:100vw;height:100vh;max-height:none;ob
 .movie-settings[open]>summary{position:sticky;top:0;z-index:2}
 .movie-options{margin-top:6px;padding:10px;background:#15171dfc;border-radius:14px;border:1px solid #ffffff38;overflow-wrap:anywhere}
 dialog:has(.movie-settings[open]) #close{pointer-events:none;opacity:.3;z-index:0}
-.quality-slot select{font:inherit;color:white;background:#282b34;border:1px solid #ffffff30;border-radius:8px;max-width:100%;min-height:44px;padding:6px}
 
 
 /* Keep all banner controls inside the slide, including long film titles. */
@@ -489,7 +488,6 @@ dialog.movie-viewport .movie-expanded-exit{position:absolute;z-index:5;top:max(8
 /* Five-second idle controls, including the unlock control. */
 .movie-stage.idle :is(.movie-settings:not([open]),.movie-screen,.movie-lock,.movie-pip):not(:focus-visible):not(:has(:focus-visible)){display:none!important;pointer-events:none}
 .movie-stage.touch-locked .movie-lock{visibility:visible;pointer-events:auto}
-.movie-web-mode{min-height:44px;width:100%;padding:8px 12px;margin-bottom:9px;border-radius:9px;background:#ffffff18}
 dialog.movie-viewport article>:not(.movie-expanded,.movie-expanded-exit,.movie-overlay-lock,.movie-overlay-wake){display:none!important}
 dialog.movie-viewport .movie-expanded-exit,dialog.movie-viewport .movie-overlay-lock{position:absolute;z-index:8;top:max(8px,env(safe-area-inset-top));width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:13px;background:#111d;color:#fff;border:1px solid #ffffff45}
 dialog.movie-viewport .movie-expanded-exit{right:max(8px,env(safe-area-inset-right))}
@@ -508,9 +506,7 @@ dialog.movie-overlay-idle :is(.movie-expanded-exit,.movie-overlay-lock),dialog.m
 .embed-stage:fullscreen.movie-overlay-idle :is(.movie-wrapper-exit,.movie-overlay-lock),.embed-stage:fullscreen.movie-overlay-locked .movie-wrapper-exit{display:none!important;pointer-events:none}
 
 .source-line .providers{display:inline-flex;align-items:center;gap:10px;color:#c9cbd4;font-size:14px}
-.providers select,.quality-slot select{font:600 16px system-ui;min-height:44px;border:1px solid #ffffff30;border-radius:12px;background:#24262d;color:white;padding:6px 12px;max-width:100%}
-.quality-slot label{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.quality-slot select{min-width:0;font-size:14px;padding:6px}
+.providers select{font:600 16px system-ui;min-height:44px;border:1px solid #ffffff30;border-radius:12px;background:#24262d;color:white;padding:6px 12px;max-width:100%}
 .embedded-full[hidden]{display:none}
 @media(max-width:700px){
  dialog .source-line:has(select) p:first-child{display:none}
@@ -552,9 +548,6 @@ dialog article>.film-info{padding:0}
 .season-line h3,.season-line #parts{margin:0;max-width:100%}
 .film-body select{max-width:100%;min-height:44px;border:1px solid #ffffff30;color:white;background:#27272b;border-radius:10px;padding:0 12px;font-size:16px}
 .film-body #parts select{display:block;max-width:min(100%,270px);padding-bottom:0}
-.source-choice summary{cursor:pointer;min-height:44px;line-height:44px;color:#ccc}
-.source-choice select{margin-bottom:10px}
-#sourceNote{display:block;color:#ffbe9f}
 .episodes button{position:relative;overflow:hidden}
 .episodes button i{height:4px;position:absolute;bottom:0;left:0;background:#ff3043}
 .episodes button.selected{outline:2px solid white;outline-offset:1px}
@@ -565,3 +558,15 @@ dialog .film-body .episode-art button{padding:0 0 10px;font-size:13px}
 .episode-art img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;margin-bottom:8px}
 .episode-credit{display:inline-flex;align-items:center;min-height:44px;font-size:13px;color:#bbb}
 @media(max-width:480px){.film-body .episode-art{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.quality-slot{display:grid;gap:4px}
+.quality-slot button{display:flex;align-items:center;justify-content:space-between;min-height:44px;width:100%;padding:8px 12px;color:white;background:transparent;border:0;border-radius:9px;font:500 15px system-ui}
+.quality-slot button:is(:hover,:focus-visible,[aria-pressed=true]){background:#ffffff1f}
+.quality-slot button[aria-pressed=true]::after{content:"✓"}
+.quality-slot button:disabled{opacity:1}
+#sourceTabs{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:4px 0;position:relative;margin-top:14px}
+#sourceTabs:empty,#sourceNote:empty{display:none}
+#sourceTabs button{flex:none;min-height:44px;white-space:nowrap;border-radius:24px;padding:0 15px;background:#ffffff0d;color:#eee;border:1px solid #ffffff24;font:550 14px system-ui}
+#sourceTabs button[aria-pressed=true]{background:#fafafa;color:#141414}
+#sourceTabs button:focus-visible{outline-offset:-3px}
+#sourceNote{color:#ffdb91;line-height:1.5;margin:6px 0 12px;font-size:14px}

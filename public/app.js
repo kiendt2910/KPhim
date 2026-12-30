@@ -657,8 +657,8 @@ function render(){
 }
 function go(n,kind='Tất cả'){filter=kind;clearFacets();page=n;sortMode=defaultSort();query='';syncAddress(true,null);render();scrollTo(0,0)}
 $('#logo').onclick=()=>go(0);$('#search').onclick=()=>go(4)
-function details(i){
- current=i; if(i<0)return movieDetails(i)
+function details(i,preferred,note){
+ current=i; if(i<0)return movieDetails(i,false,undefined,preferred,note)
  markOpen(i)
  const [id,name]=films[i]
  box.innerHTML=`<img loading="lazy" src="${thumb(i)}" alt=""><div><h2>${name}</h2>${info(i)}${picker(i)}</div>`
@@ -889,18 +889,22 @@ document.addEventListener('error',e=>{
 },true)
 const GROUP=50
 function episodeButtons(i,active=-1,group){
- const items=sources.get(i).items,name=n=>escapeText(String(items[n].name))
+ const all=sources.get(i).items
+ const indices=episodeIndices(i)
+ const items=indices.map(n=>all[n]),name=n=>escapeText(String(items[n].name))
+ const original=active
+ active=indices.indexOf(active)
  const long=items.length>60
  const button=n=>{
   const point=savedPosition(positionKey(i,items[n].name))
   const percent=point?.duration>0?Math.min(100,100*point.time/point.duration):0
-  return '<button class="'+(n===active?'selected':'')+'"'+(n===active?' aria-current="true"':'')+' onclick="showEpisode('+i+','+n+')">'+name(n)+(percent>0?'<i style="width:'+percent+'%"></i>':'')+'</button>'
+  return '<button class="'+(n===active?'selected':'')+'"'+(n===active?' aria-current="true"':'')+' onclick="showEpisode('+i+','+indices[n]+')">'+name(n)+(percent>0?'<i style="width:'+percent+'%"></i>':'')+'</button>'
  }
  if(!long)return '<div class="episodes">'+items.map((_,n)=>button(n)).join('')+'</div>'
  group??=Math.floor(Math.max(0,active>=0?active:Math.min(times[i]?.episode||0,items.length-1))/GROUP)
  const start=group*GROUP,short=n=>name(n).replace(/^Tập\s*/i,'')
  const ranges=Array.from({length:Math.ceil(items.length/GROUP)},(_,g)=>'<option value="'+g+'"'+(g===group?' selected':'')+'>Tập '+short(g*GROUP)+' – '+short(Math.min(items.length,(g+1)*GROUP)-1)+'</option>').join('')
- return '<div class="episode-list"><form class="episode-tools" onsubmit="jumpEpisode(event,'+i+')"><select aria-label="Nhóm tập" onchange="showEpisodes(this,'+i+','+active+')">'+ranges+'</select><input name="number" type="number" min="1" inputmode="numeric" aria-label="Số tập" placeholder="Số tập" required><button>Đến tập</button><span role="alert"></span></form><div class="episodes">'+items.slice(start,start+GROUP).map((_,n)=>button(start+n)).join('')+'</div></div>'
+ return '<div class="episode-list"><form class="episode-tools" onsubmit="jumpEpisode(event,'+i+')"><select aria-label="Nhóm tập" onchange="showEpisodes(this,'+i+','+original+')">'+ranges+'</select><input name="number" type="number" min="1" inputmode="numeric" aria-label="Số tập" placeholder="Số tập" required><button>Đến tập</button><span role="alert"></span></form><div class="episodes">'+items.slice(start,start+GROUP).map((_,n)=>button(start+n)).join('')+'</div></div>'
 }
 function showEpisodes(select,i,active){
  const host=select.closest('.episode-list')
@@ -911,47 +915,100 @@ function jumpEpisode(event,i){
  event.preventDefault()
  const wanted=Number(event.target.number.value)
  // Names can cover several episodes, such as "Tập 01-06".
- const n=sources.get(i).items.findIndex(e=>{
+ const n=episodeIndices(i).find(index=>{
+  const e=sources.get(i).items[index]
   const [,from,to]=String(e.name).match(/(\d+)(?:\s*-\s*(\d+))?/)||[]
   return from&&wanted>=Number(from)&&wanted<=Number(to||from)
  })
- if(n<0)event.target.querySelector('span').textContent='Chưa có tập '+wanted+'.'
+ if(n===undefined)event.target.querySelector('span').textContent='Chưa có tập '+wanted+'.'
  else showEpisode(i,n)
 }
-async function showParts(i,version){
- const meta=labels.get(i)
- const host=$('#parts')
- if(!meta?.family){
-  if(meta?.unresolved)host.textContent='Chưa rõ định danh · Nguồn riêng'
-  return
+function serverName(name){return name?.replace(/^PhimAPI \d+$/,'PhimAPI')}
+function optionsFor(data,item){
+ return orderedSources(item.options?.length?item.options:[{provider:data.provider,url:item.url}])
+}
+function hasSource(data,item,name){
+ return item.url&&(!name||optionsFor(data,item).some(o=>serverName(o.provider)===name))
+}
+function episodeIndices(i){
+ const data=sources.get(i),name=$('#sourceTabs')?.dataset.source
+ return data.items.flatMap((item,n)=>hasSource(data,item,name)?[n]:[])
+}
+async function loadParts(i){
+ const key=labels.get(i)?.family
+ if(!key)return [i]
+ if(!families.has(key)){
+  const {rows}=await fetchLibrary({familyOf:-i})
+  if(!rows.length)throw Error()
+  families.set(key,registerMovies(rows))
  }
- host.textContent='Đang tải các phần…'
- try{
-  if(!families.has(meta.family)){
-   const {rows}=await fetchLibrary({familyOf:-i})
-   if(!rows.length)throw Error()
-   families.set(meta.family,registerMovies(rows))
+ return [...new Set([...families.get(key),i])].sort((a,b)=>(labels.get(a).part||Infinity)-(labels.get(b).part||Infinity))
+}
+function showParts(i,ids,preferred,note){
+ const host=$('#parts'),tabs=$('#sourceTabs'),data=sources.get(i)
+ const coverage=new Map()
+ for(const id of ids){
+  const loaded=sources.get(id)
+  const names=loaded?loaded.items.flatMap(item=>optionsFor(loaded,item).map(o=>serverName(o.provider))):labels.get(id).providers?.split(' / ')||[]
+  for(const name of new Set(names.filter(Boolean))){
+   if(!coverage.has(name))coverage.set(name,[])
+   coverage.get(name).push(id)
   }
-  if(version!==detailVersion||current!==i||!host.isConnected)return
-  const ids=families.get(meta.family)
-  const tv=meta.family.startsWith('tv:')
-  const known=ids.filter(n=>labels.get(n).part>0).sort((a,b)=>labels.get(a).part-labels.get(b).part)
-  const unknown=ids.filter(n=>!labels.get(n).part)
-  host.replaceChildren()
-  if(ids.length<2&&!meta.unresolved)return
+ }
+ const known=parts=>parts.filter(id=>labels.get(id).part>0).length
+ const count=name=>data.items.filter(item=>hasSource(data,item,name)).length
+ const priority=['PhimAPI','VSMOV','VodPhim','Nguồn C']
+ const rank=name=>priority.includes(name)?priority.indexOf(name):99
+ const names=[...coverage.keys()].sort((a,b)=>known(coverage.get(b))-known(coverage.get(a))||count(b)-count(a)||rank(a)-rank(b))
+ const available=names.filter(name=>coverage.get(name).includes(i))
+ const active=available.includes(preferred)?preferred:available[0]
+ if(preferred&&preferred!==active)note=preferred+' chưa có tập phát được ở phần này. Đã chọn '+active+'.'
+ tabs.dataset.source=active||''
+ const parts=coverage.get(active)||ids
+ const tv=labels.get(i)?.family?.startsWith('tv:')
+ host.replaceChildren()
+ tabs.replaceChildren()
+ for(const name of names){
+  const list=coverage.get(name),total=known(list)
+  const b=document.createElement('button')
+  b.textContent=name+(ids.length>1?' ('+(total?total+' phần':'chưa rõ mùa')+')':'')
+  b.setAttribute('aria-pressed',String(name===active))
+  b.onclick=()=>{
+   if(name===active)return
+   if(list.includes(i)){
+    showParts(i,ids,name,'')
+    return
+   }
+   const part=labels.get(i).part
+   const distance=id=>labels.get(id).part&&part?Math.abs(labels.get(id).part-part):Infinity
+   const nearest=list.reduce((a,b)=>distance(b)<distance(a)?b:a)
+   details(nearest,name,name+' không có '+(partLabel(i)||'phần này')+'. Đang hiển thị '+(partLabel(nearest)||'bản hiện có')+'. Chọn '+active+' để xem '+(partLabel(i)||'phần trước')+'.')
+  }
+  tabs.append(b)
+  if(name===active)tabs.scrollLeft=Math.max(0,b.offsetLeft-tabs.offsetLeft-12)
+ }
+ if(ids.length>1||labels.get(i)?.unresolved){
   const select=document.createElement('select')
   select.className='switcher'
   select.setAttribute('aria-label',tv?'Chọn mùa':'Chọn phần')
-  for(const n of [...known,...unknown]){
+  for(const n of parts){
    const m=labels.get(n)
-   const label=m.part?partLabel(n):['Chưa rõ mùa',m.providers||({vs:'VSMOV',vod:'VodPhim'}[m.unresolved]),films[n][3]].filter(Boolean).join(' · ')
+   const label=m.part?partLabel(n):['Chưa rõ mùa',films[n][3]].filter(Boolean).join(' · ')
    select.add(new Option(label,String(n),false,n===i))
   }
-  select.onchange=()=>details(Number(select.value))
+  select.onchange=()=>details(Number(select.value),active)
   host.append(select)
- }catch{
-  if(version===detailVersion&&host.isConnected)host.innerHTML='<button onclick="details('+i+')">Thử tải lại các phần</button>'
  }
+ const last=times[i],index=last?.name?data.items.findIndex(item=>String(item.name)===last.name):last?.episode
+ const indices=episodeIndices(i)
+ const resume=indices.includes(index),n=resume?index:indices[0]
+ if(last&&!resume&&index>=0)note=note||'Nguồn này thiếu '+data.items[index]?.name+'. Chọn nguồn khác để xem tiếp.'
+ $('#sourceNote').textContent=note||''
+ $('#choices').innerHTML=data.items.length>1||last?episodeButtons(i,index):''
+ if(indices.length&&indices.length<=30&&data.items.length>1)episodeArt(i,{...data,items:indices.map(k=>data.items[k])},detailVersion)
+ if(n===undefined)return setDetailPlay('Chưa có nguồn')
+ const label=(resume?'Xem tiếp':'Xem ngay')+(data.items.length>1?' · '+data.items[n].name:'')
+ setDetailPlay(label,()=>showEpisode(i,n))
 }
 // TVmaze is matched by exact IMDb ID only, never by title.
 const showCache=new Map()
@@ -995,22 +1052,9 @@ function setDetailPlay(label,action){
  button.disabled=!action
  button.onclick=action||null
 }
-function enableDetailPlay(i){
- const items=sources.get(i)?.items||[],last=times[i];
- const first=items.findIndex(item=>item.url);
- if(first<0){setDetailPlay('Chưa có nguồn');return}
- if(last){
-  const n=last.name?items.findIndex(item=>String(item.name)===last.name):last.episode
-  if(items[n]?.url){
-   const label='Xem tiếp'+(items.length>1?' · '+String(items[n].name):'')
-   setDetailPlay(label,()=>stream(i));return
-  }
-  setDetailPlay('Chọn tập',()=>{$('#choices')?.scrollIntoView({block:'start'});$('#choices button')?.focus({preventScroll:true})});return
- }
- setDetailPlay('Xem ngay',()=>stream(i,first))
-}
 const episodeCache=new Map()
 async function episodeArt(i,data,version){
+ const grid=$('#choices .episodes')
  const season=Number(data.season)
  if(!/^tt\d+$/.test(data.imdb)||!Number.isInteger(season)||season<1||data.media!=='tv'||labels.get(i)?.unresolved)return
  try{
@@ -1024,8 +1068,7 @@ async function episodeArt(i,data,version){
    if(episodeCache.size>=8)episodeCache.delete(episodeCache.keys().next().value)
    episodeCache.set(show.id,episodes)
   }
-  const grid=$('#choices .episodes')
-  if(!grid||version!==detailVersion||current!==i)return
+  if(!grid?.isConnected||version!==detailVersion||current!==i)return
   const episodes=episodeCache.get(show.id).filter(e=>e.season===season)
   const matches=data.items.map(item=>{
    const num=String(item.name).trim().match(/^(?:tập\s*|ep\s*)?0*([1-9]\d*)$/i)
@@ -1057,13 +1100,13 @@ function toggleStory(){
 }
 window.addEventListener('resize',updateSummary)
 function showEpisode(i,n){
- const source=$('#sourcePick')?.value
+ const source=$('#sourceTabs')?.dataset.source||$('.providers select')?.selectedOptions[0]?.textContent
  const item=sources.get(i).items[n]
- const k=source?orderedSources(item.options||[]).findIndex(o=>o.provider===source):-1
- if(source&&k<0){$('#sourceNote').textContent='Nguồn này chưa có tập đã chọn. Hãy chọn nguồn khác.';return}
- stream(i,n,k<0?undefined:k)
+ const k=source?optionsFor(sources.get(i),item).findIndex(o=>o.provider===source||serverName(o.provider)===source):-1
+ if($('#sourceNote')&&source&&k<0){$('#sourceNote').textContent='Nguồn này chưa có tập đã chọn. Hãy chọn nguồn khác.';return}
+ stream(i,n,k<0?undefined:k,new Set(),false,true)
 }
-async function movieDetails(i,startNow=false,tap){
+async function movieDetails(i,startNow=false,tap,preferred,note){
  sourceCheck?.abort()
  markOpen(i,startNow?tap??times[i]?.episode??0:null)
  const version=++detailVersion
@@ -1074,8 +1117,9 @@ async function movieDetails(i,startNow=false,tap){
  <div class="film-body"><div class="tags">${displayGenres(i).map(g=>'<span>'+g+'</span>').join('')}</div>
  <div class="film-meta"><span>${tags}</span><span id="filmSpecs"></span><span id="scores">${scores(i)}</span><span id="show-info" hidden></span></div>
  <p id="synopsis">${desc}</p><button hidden id="moreStory" aria-expanded="false" onclick="toggleStory()">Xem thêm</button>
+ <div id="sourceTabs" role="group" aria-label="Nguồn phát"></div>
  <div class="season-line"><h3>${type==='Phim lẻ'?'Thông tin phát':'Danh sách tập'}</h3><div id="parts"></div></div>
- <div id="choices">Đang tải danh sách tập…</div><div id="related">${relatedTitles(i)}</div></div></div>`
+ <div id="sourceNote" role="status"></div><div id="choices">Đang tải danh sách tập…</div><div id="related">${relatedTitles(i)}</div></div></div>`
  const like=document.createElement('button')
  like.className='like-film'
  const key=window.accountPrefix+'like:'+i
@@ -1087,7 +1131,7 @@ async function movieDetails(i,startNow=false,tap){
  modal.showModal()
  modal.scrollTop=0
  requestMeta(i)
- showParts(i,version)
+ const parts=startNow?null:loadParts(i).catch(()=>null)
  try{
   if(!sources.has(i)){
    const r=await fetch('/api/movies?id='+(-i))
@@ -1106,27 +1150,16 @@ async function movieDetails(i,startNow=false,tap){
    sources.set(i,data)
   }
   if(version!==detailVersion||current!==i||!modal.open||!$('#choices'))return
-  enableDetailPlay(i)
   if(!startNow&&!metadataById.get(i)?.tmdb)showInfo(i,sources.get(i).imdb)
   if(startNow){stream(i,tap);return}
   const data=sources.get(i)
   if(!$('#synopsis').textContent)$('#synopsis').textContent=data.description||''
   $('#filmSpecs').textContent=[data.quality,data.duration||labels.get(i)?.duration].filter(Boolean).join(' • ')
   updateSummary()
-  const names=[...new Set(data.items.flatMap(item=>orderedSources(item.options||[]).map(o=>o.provider)))]
-  const last=times[i],active=last?.name?data.items.findIndex(item=>String(item.name)===last.name):last?.episode
-  $('#choices').innerHTML=(names.length>1?'<details class="source-choice"><summary>Chọn nguồn phát</summary><select aria-label="Nguồn ưu tiên" id="sourcePick"><option value="">Tự động</option></select><span id="sourceNote" role="status"></span></details>':'')+(data.items.length>1||last?episodeButtons(i,active):'')
-  if(data.items.length>1&&data.items.length<=30)episodeArt(i,data,version)
-  const pick=$('#sourcePick')
-  if(pick){
-   for(const name of names)pick.add(new Option(name,name))
-   pick.onchange=()=>{
-    $('#sourceNote').textContent=''
-    if(!pick.value||last&&!(active>=0))return enableDetailPlay(i)
-    const n=active>=0?active:data.items.findIndex(item=>item.url)
-    setDetailPlay(last?'Xem tiếp · '+data.items[n].name:'Xem ngay',()=>showEpisode(i,n))
-   }
-  }
+  const ids=await parts
+  if(version!==detailVersion||current!==i||!modal.open||!$('#choices'))return
+  showParts(i,ids||[i],preferred,note)
+  if(!ids)$('#parts').innerHTML='<button onclick="details('+i+')">Thử tải lại các phần</button>'
  }catch{if(version===detailVersion&&current===i&&$('#choices')){setDetailPlay('Thử lại',()=>details(i));$('#choices').innerHTML='Nguồn Vietsub tạm thời chưa có tập phát được. <button onclick="details('+i+')">Thử lại</button>'}}
 }
 // Count only the first player opening (iframe playback cannot be verified) of a catalog title in a browser/day.
@@ -1178,7 +1211,7 @@ function orderedSources(options){
  const rank=o=>o===primary?0:o.provider==='VSMOV'?1:o.provider==='VodPhim'?2:3
  return [...options].sort((a,b)=>rank(a)-rank(b))
 }
-function stream(i,requested,choice,failed=new Set(),confirmed=false){
+function stream(i,requested,choice,failed=new Set(),confirmed=false,ask=false){
  sourceCheck?.abort()
  let n=requested??times[i]?.episode??0
  const items=sources.get(i).items
@@ -1193,7 +1226,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  const item=items[n]
  const options=orderedSources(item.options||[{provider:sources.get(i).provider,url:item.url}])
  const selected=options[choice]||options[0]
- if(choice===undefined&&!confirmed&&(selected.hls||canStartAt(selected))){
+ if((ask||choice===undefined)&&!confirmed&&(selected.hls||canStartAt(selected))){
   const key=positionKey(i,item.name)
   if(askResume(films[i][1]+' · '+item.name,savedPosition(key),restart=>{
    if(restart)savePosition(key,{time:0})
@@ -1203,7 +1236,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false){
  const switcher=options.length>1?'<label class="providers">Nguồn<select aria-label="Nguồn phát">'+
   options.map((o,k)=>'<option value="'+k+'"'+(o===selected?' selected':'')+'>'+escapeText(o.provider)+'</option>').join('')+'</select></label>':''
  markOpen(i,n)
- const step=(to,label)=>items[to]?`<button onclick="stream(${i},${to})">${label}</button>`:''
+ const step=(to,label)=>items[to]?`<button onclick="showEpisode(${i},${to})">${label}</button>`:''
  box.innerHTML=`<iframe sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="Trình phát Vietsub"></iframe><div><strong>${films[i][1]} · ${escapeText(String(item.name))}</strong><div class="source-line"><p>Đang phát · ${escapeText(selected.provider)} · ${escapeText(String(item.name))}</p>${switcher}</div><div class="player-actions">${step(n-1,'‹ Tập trước')}${step(n+1,'Tập sau ›')}<button onclick="details(${i})">Thông tin phim</button></div>${items.length>1?episodeButtons(i,n):''}</div>`
  const frame=$('article iframe')
  const selector=box.querySelector('.providers select')

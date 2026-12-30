@@ -155,7 +155,7 @@ test('iPhone-style fallback fills rotated viewport without replacing media',asyn
  }finally{await browser.close()}
 })
 
-test('direct iPhone video chooses system fullscreen when native API is available',async()=>{
+test('iPhone fullscreen keeps landscape layout and web controls even with native API',async()=>{
  const {chromium}=await import('playwright')
  const browser=await chromium.launch({channel:'chrome'})
  try{
@@ -172,9 +172,9 @@ test('direct iPhone video chooses system fullscreen when native API is available
     document.querySelector('#full').onclick=()=>toggleMovieScreen(video)
    })
    await p.click('#full')
-   assert.equal(await p.locator('video').evaluate(v=>v.webkitDisplayingFullscreen),true)
-   assert.equal(await p.locator('dialog.movie-viewport').count(),0)
+   assert.equal(await p.locator('dialog.movie-viewport .movie-expanded').count(),1)
    await p.click('#full')
+   assert.equal(await p.locator('dialog.movie-viewport').count(),0)
    assert.equal(await p.locator('video').evaluate(v=>v.webkitDisplayingFullscreen),false)
   }finally{await p.close()}
  }finally{await browser.close()}

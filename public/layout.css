@@ -2,7 +2,7 @@
 /* Compact content-first layout; existing playback and catalog behavior is unchanged. */
 :root{color-scheme:dark}
 body{--pad:clamp(16px,3.3vw,56px);background:#101114;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
-header{height:72px;padding:0 var(--pad);gap:16px;background:#111215;box-shadow:0 1px 0 #ffffff12;flex-wrap:nowrap}
+header{position:fixed;inset:0 0 auto;z-index:20;height:72px;padding:0 var(--pad);gap:16px;background:#111215;box-shadow:0 1px 0 #ffffff12;flex-wrap:nowrap}
 header.solid,body:has(.page) header{background:#111215f5}
 #logo{color:white;font-size:28px;flex:none;transform:none}
 #logo svg{color:var(--red)}
@@ -315,6 +315,7 @@ header.solid,body:has(.page) header{background:rgba(10,10,12,.82);backdrop-filte
  header{gap:10px}
  nav.primary-nav{margin-left:4px;gap:14px;font-size:14px}
 }
+header{position:fixed;inset:0 0 auto;z-index:20}
 @media(max-width:700px){
  .site-notice{padding-top:calc(74px + env(safe-area-inset-top));font-size:12px}
  .site-notice+main>.hero{min-height:clamp(310px,42svh,450px)}

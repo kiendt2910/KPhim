@@ -678,12 +678,13 @@ function initYT(){
  yt=new YT.Player('player',{events:{onError(){if($('#status'))$('#status').textContent='Không thể phát tại đây. Hãy thử mở trên YouTube.'},onStateChange(e){if(e.data===0&&i>=9){const next=episodes(i).find(n=>ep(n)===ep(i)+1);if(next)choose(next)}},onReady(e){if(e.target!==yt)return;timer=setInterval(()=>remember(i,yt.getCurrentTime(),yt.getDuration()),2000)}}})
 }
 window.onYouTubeIframeAPIReady=initYT
+// label is already escaped HTML, like every stored title.
 function askResume(label,point,proceed){
  const t=point?.time
  if(!Number.isFinite(t)||t<1||t>=86400||(point.duration&&t>=point.duration-1))return false
  box.innerHTML='<div class="resume-choice"><strong></strong><h2>Xem tiếp từ '+clockLabel(t)+'?</h2>'+
   '<div class="player-actions"><button>Xem tiếp</button><button>Xem từ đầu</button></div></div>'
- box.querySelector('strong').textContent=label
+ box.querySelector('strong').innerHTML=label
  const [resume,restart]=box.querySelectorAll('button')
  resume.onclick=()=>proceed(false)
  restart.onclick=()=>proceed(true)
@@ -1228,7 +1229,7 @@ function stream(i,requested,choice,failed=new Set(),confirmed=false,ask=false){
  const selected=options[choice]||options[0]
  if((ask||choice===undefined)&&!confirmed&&(selected.hls||canStartAt(selected))){
   const key=positionKey(i,item.name)
-  if(askResume(films[i][1]+' · '+item.name,savedPosition(key),restart=>{
+  if(askResume(films[i][1]+' · '+escapeText(String(item.name)),savedPosition(key),restart=>{
    if(restart)savePosition(key,{time:0})
    stream(i,n,choice,failed,true)
   }))return

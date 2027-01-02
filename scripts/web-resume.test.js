@@ -57,7 +57,7 @@ try{
     {id:1000052,trend:1,recent:false,data:{name:'Popular',imdb:'tt0241527',year:2020,kind:'Phim lẻ'}}
    ]}})
    if(file==='/api/library'&&u.searchParams.has('home'))return r.fulfill({json:{rows:['Anime','Cartoon','Hàn Quốc','Nhật Bản'].map((shelf,i)=>({id:1000090+i,shelf,data:{name:shelf,kind:'Phim bộ'}}))}})
-   if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
+   if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo & Co',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
    if(file==='/api/catalog')return r.fulfill({json:[]})
    if(['/','/app.js','/resume.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js'].includes(file))
     return r.fulfill({path:'public'+(file==='/'?'/index.html':file)})
@@ -230,6 +230,8 @@ try{
    await screen.tap()
    await p.waitForSelector('dialog.movie-viewport .movie-stage.movie-expanded')
    assert.equal(await lock.isVisible(),true)
+   // Paused controls stay visible, so play while checking that they hide.
+   await p.locator('article video').evaluate(v=>v.play())
    await p.waitForSelector('.movie-stage.idle',{timeout:7500})
    assert.equal(await screen.isVisible(),false)
    assert.equal(await lock.isVisible(),false)
@@ -259,7 +261,10 @@ try{
    await p.locator('article video').evaluate(v=>{
     delete v.webkitDisplayingFullscreen
     v.dispatchEvent(new Event('webkitendfullscreen'))
+    v.pause()
+    v.currentTime=0
    })
+   await check(0)
   }
   await p.locator('article video').focus()
   await p.keyboard.press('l')
@@ -276,6 +281,7 @@ try{
    await gear.click()
    const screen=p.locator('.movie-screen')
    assert.equal(await screen.getAttribute('aria-pressed'),'true')
+   await p.locator('article video').evaluate(v=>v.play())
    const control=await screen.boundingBox()
    await p.mouse.move(control.x+control.width/2,control.y+control.height/2)
    await p.waitForSelector('.movie-stage.idle',{timeout:7500})
@@ -376,6 +382,7 @@ try{
   await check(71.25)
   await p.reload()
   await p.waitForSelector('.resume-choice h2:text("00:01:11")')
+  assert.equal(await p.locator('.resume-choice strong').innerText(),'Demo & Co · Tập 1')
   assert.equal(await p.locator('article video,article iframe').count(),0)
   await p.click('.resume-choice button:text("Xem tiếp")')
   await check(71.25)

@@ -96,6 +96,10 @@ function mouseMotion(reveal){
   reveal()
  }
 }
+// After a mouse or touch press, hand Space and the arrow keys back to the player. Keyboard users keep their focus.
+function releaseFocus(event){
+ if(event.detail)event.target.closest('button')?.blur()
+}
 function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,onEmbed}){
  const key=positionKey(id,item.name)
  const info=document.createElement('div')
@@ -132,6 +136,8 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  if(!selected.hls)return embedded()
  const video=document.createElement('video')
  video.controls=true;video.playsInline=true;video.autoplay=true;video.preload='auto'
+ // KPhim has its own fullscreen button. Without this, a double-click expands the bare video.
+ video.setAttribute('controlslist','nofullscreen')
  video.setAttribute('aria-label','Trình phát KPhim')
  const stage=document.createElement('section')
  stage.className='movie-stage'
@@ -165,7 +171,7 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   // The system fullscreen player owns its controls and does not relay web taps.
   if(video.webkitDisplayingFullscreen===true){video.controls=true;return}
   video.controls=!locked
-  if(locked||(!video.paused||isExpanded())&&!settings.open)idle=setTimeout(()=>{
+  if(locked||!video.paused&&!settings.open)idle=setTimeout(()=>{
    if(settings.open||video.webkitDisplayingFullscreen===true)return
    stage.classList.add('idle')
    video.controls=false
@@ -221,6 +227,14 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  })
  wake.onclick=reveal
  wake.addEventListener('touchend',event=>{event.preventDefault();reveal()},{passive:false,signal})
+ stage.addEventListener('click',releaseFocus)
+ // Double-click works like the fullscreen button. Touch keeps double-tap seeking.
+ let mouse=false
+ video.addEventListener('pointerdown',event=>{mouse=event.pointerType==='mouse'})
+ stage.addEventListener('dblclick',event=>{
+  // The bottom strip belongs to the native timeline and buttons.
+  if(event.target===video&&mouse&&event.clientY<video.getBoundingClientRect().bottom-72)toggleMovieScreen(video)
+ })
  stage.addEventListener('pointerdown',event=>{if(event.target!==wake)reveal()},{signal})
  stage.addEventListener('pointermove',mouseMotion(reveal),{signal})
  stage.addEventListener('focusin',reveal,{signal})
@@ -235,10 +249,14 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
  tools.className='playback-tools'
  tools.innerHTML='<button type="button">Toàn màn hình (F)</button><span>K / Space · Phát hoặc dừng &nbsp; J / L · Tua 10 giây &nbsp; ← / → · Tua 5 giây &nbsp; M · Tắt tiếng</span>'
  tools.querySelector('button').onclick=()=>toggleMovieScreen(video)
+ tools.addEventListener('click',releaseFocus)
  info.before(tools)
- let hls,disposed=false,ready=false,lastWrite=0
+ let hls,disposed=false,ready=false,keepOld=false,lastWrite=0
  function remember(force=false){
   if(!ready||video.seeking||!Number.isFinite(video.duration)||!video.currentTime)return
+  // After a running-time mismatch, keep the old position until this version is clearly being watched.
+  if(keepOld&&!video.ended&&video.currentTime<60)return
+  keepOld=false
   if(!force&&Date.now()-lastWrite<1000)return
   lastWrite=Date.now()
   savePosition(key,{time:video.ended?0:video.currentTime,duration:video.duration})
@@ -295,13 +313,14 @@ function mountPlayback({id,data,item,selected,frame,hint,signal,onDirectError,on
   if(!ready&&saved?.time&&Math.abs(video.currentTime-saved.time)<1)
    info.textContent='Đã tiếp tục từ '+clockLabel(video.currentTime)+'.'
   ready=true
-  if(video.currentTime===0)savePosition(key,{time:0})
+  if(video.currentTime===0&&!keepOld)savePosition(key,{time:0})
   else remember(true)
  })
  function start(){
   if(ready||disposed||!Number.isFinite(video.duration)||video.duration<=0)return
   if(saved?.time>0&&saved.time<video.duration-1){
    if(saved.duration&&Math.abs(video.duration-saved.duration)>Math.max(15,video.duration*.05)){
+    keepOld=true
     info.textContent='Thời lượng hai bản khác nhau. Mốc cũ '+clockLabel(saved.time)+'.'
    }else{
     try{video.currentTime=saved.time;return}catch{}

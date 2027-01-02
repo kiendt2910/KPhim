@@ -280,7 +280,7 @@ dialog:has(.movie-settings[open]) #close{pointer-events:none;opacity:.3;z-index:
 .movie-stage .movie-settings[open]~button,
 .movie-stage.touch-locked :is(.movie-settings,.movie-screen,.movie-pip){display:none}
 .movie-stage.touch-locked video{pointer-events:none}
-.movie-stage.touch-locked .movie-lock{left:12px;background:#10141be6;color:#98e2ff}
+.movie-stage.touch-locked .movie-lock{background:#10141be6;color:#98e2ff}
 .movie-stage:fullscreen{box-sizing:border-box;padding-inline:max(env(safe-area-inset-left),env(safe-area-inset-right))}
 .movie-stage:fullscreen :is(.movie-lock,.movie-screen,.movie-pip,.movie-settings){margin-left:env(safe-area-inset-left);margin-top:env(safe-area-inset-top)}
 .source-line{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:12px 0 18px}
@@ -486,6 +486,7 @@ dialog.movie-viewport .movie-expanded-exit{position:absolute;z-index:5;top:max(8
 /* Five-second idle controls, including the unlock control. */
 .movie-stage.idle :is(.movie-settings:not([open]),.movie-screen,.movie-lock,.movie-pip):not(:focus-visible):not(:has(:focus-visible)){display:none!important;pointer-events:none}
 .movie-stage.touch-locked .movie-lock{visibility:visible;pointer-events:auto}
+.movie-stage.idle,.movie-stage.idle :is(video,.movie-wake),.movie-overlay-idle .movie-overlay-wake{cursor:none}
 dialog.movie-viewport article>:not(.movie-expanded,.movie-expanded-exit,.movie-overlay-lock,.movie-overlay-wake){display:none!important}
 dialog.movie-viewport .movie-expanded-exit,dialog.movie-viewport .movie-overlay-lock{position:absolute;z-index:8;top:max(8px,env(safe-area-inset-top));width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:13px;background:#111d;color:#fff;border:1px solid #ffffff45}
 dialog.movie-viewport .movie-expanded-exit{right:max(8px,env(safe-area-inset-right))}

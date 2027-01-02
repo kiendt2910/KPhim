@@ -59,7 +59,7 @@ try{
    if(file==='/api/library'&&u.searchParams.has('home'))return r.fulfill({json:{rows:['Anime','Cartoon','Hàn Quốc','Nhật Bản'].map((shelf,i)=>({id:1000090+i,shelf,data:{name:shelf,kind:'Phim bộ'}}))}})
    if(file==='/api/library')return r.fulfill({json:{rows:[{id:1000011,data:{name:'Demo & Co',kind:movie?'Phim lẻ':'Phim bộ'}}]}})
    if(file==='/api/catalog')return r.fulfill({json:[]})
-   if(['/','/app.js','/resume.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js'].includes(file))
+   if(['/','/app.js','/resume.js','/vendor/hls.light.min.js','/style.css','/layout.css','/spotlight.js','/stremio.js'].includes(file))
     return r.fulfill({path:'public'+(file==='/'?'/index.html':file)})
    return r.abort()
   })
@@ -73,7 +73,7 @@ try{
    return !el.closest('footer')&&text.bottom<=document.querySelector('.hero').getBoundingClientRect().top&&el.scrollWidth<=el.clientWidth
   }))
   assert.equal(await p.locator('main #sort').count(),0)
-  assert.equal(await p.locator('.primary-nav button').count(),6)
+  assert.equal(await p.locator('.primary-nav button').count(),7)
   assert.ok(await p.locator('.hero').evaluate(h=>h.getBoundingClientRect().top>0))
   await p.click('#accountToggle')
   assert.equal(await p.locator('#adminLink').isVisible(),width===1440)

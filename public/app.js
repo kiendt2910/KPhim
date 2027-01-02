@@ -112,12 +112,13 @@ function sorted(ids){
  })
 }
 // Addresses look like #/kham-pha?q=conan&phim=m1000101&tap=3. Catalog films use m, YouTube and short films use v.
-const paths=['','kham-pha','danh-sach','lich-su','tim','engsub','ve-chung-toi']
+const paths=['','kham-pha','danh-sach','lich-su','tim','engsub','ve-chung-toi','stremio']
 let opened=null
 function address(){
  const params=new URLSearchParams()
  if(page===1||page===4)for(const [key,value] of [['loai',filter==='Tất cả'?'':filter],['q',query],['the-loai',facets.genre],['quoc-gia',facets.country],['nam',facets.year]])if(value)params.set(key,value)
- if(page===5&&query)params.set('q',query)
+ if([5,7].includes(page)&&query)params.set('q',query)
+ if(page===7&&filter!=='Tất cả')params.set('loai',filter)
  if(sortMode!==defaultSort())params.set('sap-xep',sortMode)
  if(opened){
   params.set('phim',(opened.i<0?'m':'v')+Math.abs(opened.i))
@@ -128,7 +129,7 @@ function address(){
 }
 const plain=html=>{const t=document.createElement('textarea');t.innerHTML=html;return t.value}
 function updateTitle(){
- const heading=['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim','Engsub','Về chúng tôi'][page]
+ const heading=['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim','Engsub','Về chúng tôi','Stremio'][page]
  let text=page===1&&filter!=='Tất cả'?filter:heading
  if(opened&&films[opened.i]){
   const items=sources.get(opened.i)?.items
@@ -231,7 +232,7 @@ function saveFilm(i){
  localStorage[window.accountPrefix+'saved']=JSON.stringify(saved)
  if(modal.open&&i<0){$('#favorite').outerHTML=favorite(i);$('#favorite').focus({preventScroll:true})}
  else if(modal.open)details(i)
- if(![1,4].includes(page))render()
+ if(![1,4,7].includes(page))render()
 }
 function partLabel(i){
  const m=labels.get(i)
@@ -560,7 +561,9 @@ function render(){
  clearInterval(heroTimer)
  clearTimeout(searchTimer)
  searchRequest?.abort()
+ stremioRequest?.abort()
  updateNavigation()
+ if(page===7)return renderStremio()
  if(page===6){
   if(!main.querySelector('.about')){
    main.replaceChildren($('#aboutTemplate').content.cloneNode(true))
@@ -573,8 +576,9 @@ function render(){
  if(page){
  const browsing=page===1||page===4
  const heading=['','Khám phá','Danh sách của tôi','Lịch sử xem','Tìm phim','Engsub'][page]
- main.innerHTML='<div class="page"><h2>'+heading+'</h2>'+(browsing?filterBar():sortControl()+(page===5?'<input type="search" placeholder="Tên phim">':''))+'<div id="results"></div></div>'
+ main.innerHTML='<div class="page"><h2>'+heading+'</h2>'+(page===4?librarySwitch():'')+(browsing?filterBar():sortControl()+(page===5?'<input type="search" placeholder="Tên phim">':''))+'<div id="results"></div></div>'
  if(page===1&&['Anime','Cartoon'].includes(filter))$('.page h2').textContent=filter==='Anime'?'Anime':'Hoạt hình ngoài Nhật'
+ if(page===4)wireLibrarySwitch()
  $('#sort').onchange=e=>{sortMode=e.target.value;fill()}
  const pills=$('.kind-row .filters')
  if(pills){
@@ -762,7 +766,7 @@ modal.onclose=()=>{
  detailVersion++;current=null;stopYT();box.replaceChildren()
  // Still set only when the viewer closed the film, not when Back did.
  if(opened){opened=null;if(history.state?.film)history.back();else syncAddress()}
- if(![1,4].includes(page))render()
+ if(![1,4,7].includes(page))render()
 }
 addEventListener('popstate',()=>{
  const before=address().replace(/[?&](phim|tap)=[^&]*/g,'')
@@ -925,7 +929,7 @@ async function loadMovies(){
  const more=persisted.filter(id=>id>=1000000)
  for(let i=0;i<more.length;i+=100)tasks.push(fetchLibrary({ids:more.slice(i,i+100)}).then(r=>registerMovies(r.rows)))
  await Promise.allSettled(tasks)
- if((persisted.length||page===3||Object.keys(times).length)&&!modal.open&&![1,4,5].includes(page))render()
+ if((persisted.length||page===3||Object.keys(times).length)&&!modal.open&&![1,4,5,7].includes(page))render()
  if(modal.open&&current<0&&$('#related'))$('#related').innerHTML=relatedTitles(current)
 }
 document.addEventListener('error',e=>{

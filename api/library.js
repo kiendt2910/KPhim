@@ -3,6 +3,7 @@ import {typoPatterns} from '../lib/suggestions.js'
 import {neon} from '@neondatabase/serverless'
 import {norm} from '../lib/catalog.js'
 import {genres} from '../lib/labels.js'
+import {parseRefs,matchRefs,matchTitle} from '../lib/stremio.js'
 import {trendingIds,interleaveCharts} from '../lib/trending.js'
 const kinds=['Phim lẻ','Phim bộ','Hoạt hình','TV Shows']
 export default async function handler(req,res){
@@ -70,6 +71,23 @@ export default async function handler(req,res){
    order by p.yr desc nulls last,p.modified desc,p.id`
    res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=1800')
    return res.json({rows:await decorate(sql,rows)})
+  }
+  if(req.query.stremio){
+   const refs=parseRefs(req.query.stremio)
+   if(!refs.length)return res.status(400).end()
+   const fields=sql`m.id,m.identity_key,m.playable,c.genres,${seriesFields},
+    jsonb_build_object('name',m.data->>'name','kind',m.data->>'kind','year',m.data->>'year','image',m.data->>'image',
+     'poster',m.data->>'poster','progress',m.data->>'progress','country',m.data->>'country','genre',m.data->>'genre',
+     'original',m.data->>'original','imdb',m.data->>'imdb','media',split_part(m.identity_key,':',2),'duration',m.data->>'duration') as data`
+   const lookup=where=>sql`select ${fields} from movies m left join catalog_meta c on c.movie_id=m.id and c.identity_key=m.identity_key
+    where m.playable and m.data->>'adult' is null and ${where} order by m.id limit 1000`
+   let rows=matchRefs(refs,await lookup(sql`(m.data->>'imdb'=any(${refs.map(r=>r.imdb)}::text[])
+    or split_part(m.identity_key,':',1)||':'||split_part(m.identity_key,':',2)||':'||split_part(m.identity_key,':',3)=any(${refs.map(r=>r.key).filter(Boolean)}::text[]))`))
+   const name=norm(String(req.query.name||'').slice(0,100))
+   if(!rows.length&&refs.length===1&&name&&year)
+    rows=matchTitle(refs[0],name,year,await lookup(sql`m.data->>'year'=${year} and strpos(m.search_text,${name})>0`))
+   res.setHeader('Cache-Control','private, max-age=300')
+   return res.json({rows:(await decorate(sql,rows)).map(({identity_key,...r})=>r)})
   }
   if(req.query.spotlight==='1'){
    const fields=sql`m.id,m.playable,m.modified,c.genres,${seriesFields},

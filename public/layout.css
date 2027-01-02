@@ -108,7 +108,7 @@ dialog .actions button{backdrop-filter:none}
  main:has(.page){padding-top:calc(76px + env(safe-area-inset-top))}
  nav.mobile-nav{
   position:fixed;z-index:5;bottom:calc(8px + env(safe-area-inset-bottom));left:0;right:0;margin:auto;
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:min(480px,calc(100% - 16px));gap:2px;
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:min(520px,calc(100% - 16px));gap:2px;
   padding:4px;border-radius:28px;background:#19191fee;border:1px solid #ffffff26;box-shadow:0 6px 26px #0009;
   backdrop-filter:blur(20px) saturate(140%)
  }
@@ -570,3 +570,16 @@ dialog .film-body .episode-art button{padding:0 0 10px;font-size:13px}
 #sourceTabs button:focus-visible{outline-offset:-3px}
 #sourceNote{color:#ffdb91;line-height:1.5;margin:6px 0 12px;font-size:14px}
 article :is(h2,strong)[tabindex="-1"]:focus{outline:none}
+.library-switch{display:inline-flex;gap:4px;padding:4px;margin:0 0 14px;border:1px solid #ffffff22;border-radius:26px;background:#191a20}
+.library-switch button{min-height:44px;padding:0 20px;border-radius:22px;font-size:15px;color:#ccc}
+.library-switch [aria-pressed=true]{background:white;color:#111;font-weight:600}
+.library-switch :focus-visible,.stremio-actions :focus-visible{outline:2px solid #bacdff;outline-offset:2px}
+.page:has(#stremioResults)>input[type=search]{display:block;box-sizing:border-box;width:100%;max-width:640px;height:46px;margin:0;font-size:16px}
+.stremio-note{color:#b9b9c2;font-size:14px;margin:0 0 18px}
+.stremio-detail{display:flex;gap:22px;padding:28px clamp(16px,4vw,36px)}
+.stremio-detail>img{width:clamp(110px,24%,210px);height:auto;aspect-ratio:2/3;object-fit:cover;border-radius:12px;align-self:flex-start;flex:none}
+.stremio-detail h2{padding-right:44px;outline:0}
+.stremio-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.stremio-actions :is(a,button){display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid #ffffff44;border-radius:12px;color:white;text-decoration:none;font-size:15px}
+.stremio-actions :first-child{background:white;color:#111;font-weight:600}
+[data-stremio] small{display:block;letter-spacing:normal;font-weight:400;font-size:13px;color:#b9b9c2}

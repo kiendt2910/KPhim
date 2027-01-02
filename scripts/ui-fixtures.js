@@ -48,7 +48,7 @@ try{
    if(path==='/api/movies'&&url.searchParams.get('id')==='1000103')return route.fulfill({json:{items:Array.from({length:130},(_,n)=>({name:'Tập '+(n+1),url:'about:blank'})),provider:'Fixture'}})
    if(path==='/api/movies')return route.fulfill({json:{items:[1,2,3].map(n=>({name:'Tập '+n,url:'about:blank',options:[{provider:'VodPhim',url:'about:blank'},{provider:'VSMOV',url:'about:blank#vs'}].filter(o=>o.provider==='VSMOV'||(url.searchParams.get('id')!=='1000102'&&n!==1))})),provider:'Fixture'}})
    if(path.endsWith('.webp'))return route.fulfill({path:'public/fallback.svg'})
-   if(['/','/about-background.jpg','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js','/fallback.svg'].includes(path))return route.fulfill({path:'public'+(path==='/'?'/index.html':path)})
+   if(['/','/about-background.jpg','/app.js','/resume.js','/style.css','/layout.css','/spotlight.js','/stremio.js','/fallback.svg'].includes(path))return route.fulfill({path:'public'+(path==='/'?'/index.html':path)})
    return route.abort()
   })
   let releaseSpotlight;spotlightGate=new Promise(resolve=>releaseSpotlight=resolve)
@@ -97,14 +97,14 @@ try{
    const nav=p.locator('.mobile-nav')
    const tabs=nav.locator('button')
    const selected=()=>nav.locator('[aria-current=page]').allTextContents()
-   assert.equal(await tabs.count(),5)
+   assert.equal(await tabs.count(),6)
    assert.ok(await p.locator('.hero .dots button').evaluateAll(buttons=>buttons.every(b=>b.offsetWidth>=44)))
    assert.ok(await tabs.evaluateAll(btns=>btns.every(b=>{
     const r=b.getBoundingClientRect()
     return r.width>=44&&r.height>=44&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&b.scrollWidth<=b.clientWidth
    })))
    assert.ok(await nav.evaluate(el=>Math.abs(el.lastElementChild.getBoundingClientRect().right-el.getBoundingClientRect().right)<8))
-   for(const name of ['Anime','Khám phá','Thư viện','Lịch sử','Trang chủ']){
+   for(const name of ['Anime','Khám phá','Thư viện','Lịch sử','Stremio','Trang chủ']){
     await nav.getByRole('button',{name,exact:true}).click()
     assert.deepEqual(await selected(),[name])
    }

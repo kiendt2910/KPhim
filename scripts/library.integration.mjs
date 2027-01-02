@@ -43,6 +43,17 @@ assert.equal(await revive(sql,[fresh]),1)
 assert.equal(await revive(sql,[fresh]),0)
 assert.deepEqual(await ask({q:'hinh su'}),['Xiềng Xích'])
 assert.deepEqual((await pg.query("SELECT slug FROM movie_sources WHERE provider='kk'")).rows,[{slug:'xieng-xich'}])
+// Stremio references: IMDb ID, TMDB ID, then title and year. Hidden titles never match.
+const stremio=async query=>{
+ const res={status(n){this.code=n;return this},json(x){this.body=x},setHeader(){},end(){}}
+ await library({query},res);return res.code||res.body.rows.map(r=>[r.ref,r.data.name])
+}
+await add('t:movie:278',true,{name:'Nhà Tù',original:'Shawshank',year:'1994',kind:'Phim lẻ',search:'nha tu shawshank 1994'})
+await add('source:nc:im',true,{name:'Có Mã',original:'With Id',imdb:'tt7654321',year:'1999',kind:'Phim lẻ',search:'co ma with id 1999'})
+assert.deepEqual(await stremio({stremio:'movie/tt0111161/278,movie/tt7654321,movie/tt9999999'}),[['tt0111161','Nhà Tù'],['tt7654321','Có Mã']])
+assert.deepEqual(await stremio({stremio:'movie/tt2000000',name:'Other',year:'2001'}),[['tt2000000','Xiềng Xích Khác']])
+assert.deepEqual(await stremio({stremio:'series/tt2000001',name:'Magic Kaito',year:'2014'}),[])
+assert.equal(await stremio({stremio:'x'}),400)
 // The whole shipped list on a database of realistic size.
 const pairs=JSON.parse(fs.readFileSync('lib/relinks.json'))
 await pg.query(`INSERT INTO movies(identity_key,modified,data,search_text) SELECT 'bulk'||i,now(),'{"kind":"Phim lẻ","year":"2012"}',repeat('ten phim ',20)||i FROM generate_series(1,15000) i`)

@@ -378,7 +378,7 @@ main .resume-shelf .card .caption{display:block;color:#babcc6;margin-top:3px}
 .loading-cards i{aspect-ratio:2/3;border-radius:12px;background:linear-gradient(110deg,#191b20,#272a32,#191b20)}
 .no-results{padding:36px 10px;text-align:center}
 .no-results strong{display:block;font-size:22px;color:#fff}
-.no-results button{min-height:44px;color:#111;background:white;border-radius:24px;padding:0 20px;margin-top:14px;font-weight:600}
+.no-results button,#pager .no-results button{min-height:44px;color:#111;background:white;border-radius:24px;padding:0 20px;margin-top:14px;font-weight:600}
 .result-genres:empty,.tags:empty{display:none}
 @media(max-width:900px){
  .tools-row{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -569,3 +569,4 @@ dialog .film-body .episode-art button{padding:0 0 10px;font-size:13px}
 #sourceTabs button[aria-pressed=true]{background:#fafafa;color:#141414}
 #sourceTabs button:focus-visible{outline-offset:-3px}
 #sourceNote{color:#ffdb91;line-height:1.5;margin:6px 0 12px;font-size:14px}
+article :is(h2,strong)[tabindex="-1"]:focus{outline:none}

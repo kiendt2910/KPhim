@@ -1,0 +1,140 @@
+// Local Playwright test. No request leaves the fixture.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+const film=i=>({id:1000100+i,playable:true,genres:['Hành động'],data:{name:'Phim & '+i,kind:i===6?'Phim lẻ':'Phim bộ',year:2020}})
+const browser=await chromium.launch({channel:'chrome'})
+test.after(()=>browser.close())
+async function open(t,options={}){
+ const c=await browser.newContext({viewport:{width:1280,height:860},reducedMotion:'reduce',...options}),p=await c.newPage()
+ t.after(()=>c.close())
+ p.setDefaultTimeout(6000)
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]))
+ await p.route('**/*',r=>{
+  const u=new URL(r.request().url()),q=u.searchParams,json=json=>r.fulfill({json})
+  if(u.origin!=='https://fixture.test')return r.abort()
+  if(u.pathname==='/api/login')return r.request().method()==='GET'?json({admin:true}):r.fulfill({status:401,json:{error:'Sai mật khẩu'}})
+  if(u.pathname==='/api/history')return r.request().method()==='GET'?json({rows:[]}):r.fulfill({status:204})
+  if(u.pathname==='/api/catalog')return json([])
+  if(u.pathname==='/api/movies'){
+   if(q.has('check'))return json({state:'available'})
+   const names=q.get('id')==='1000106'?['Full','Thuyết Minh']:['Tập 1','Tập 2','Tập 3','Tập 4']
+   return json({provider:'Fixture',items:names.map(name=>({name,url:'about:blank',options:[{provider:'VSMOV',url:'about:blank'}]}))})
+  }
+  if(u.pathname==='/api/library'){
+   if(q.has('facets'))return json({genres:[],countries:[],years:[]})
+   if(q.has('metadata'))return json({rows:[]})
+   if(q.has('ids'))return json({rows:q.get('ids').split(',').map(id=>film(id-1000100))})
+   if(q.get('q')==='khong')return json({rows:[]})
+   if(q.has('spotlight')||q.has('home'))return json({rows:[1,2,3].map(i=>({...film(i),trend:i,shelf:'Anime'}))})
+   const page=Number(q.get('page'))
+   return json({total:20,more:page===0,rows:Array.from({length:10},(_,i)=>film(page*10+i+1))})
+  }
+  const file=u.pathname==='/'?'/index.html':u.pathname
+  return /^\/[\w-]+\.(?:js|css|html|svg)$/.test(file)?r.fulfill({path:'public'+file}):r.abort()
+ })
+ await p.goto('https://fixture.test/')
+ await p.waitForSelector('.hero .actions button')
+ return p
+}
+// An ended episode is stored as time 0 with a duration.
+const view=(p,i,episode,name,extra={},point={time:0,duration:1200})=>p.evaluate(([i,episode,name,extra,point])=>{
+ times[i]={episode,name,date:Date.now(),...extra};persistHistory();savePosition(positionKey(i,name),point)},[i,episode,name,extra,point])
+const play=p=>p.locator('#detailPlay:enabled').innerText()
+
+test('the banner waits while the mouse rests on it',async t=>{
+ const p=await open(t,{reducedMotion:'no-preference'}),title=()=>p.locator('.hero h1').innerText()
+ await p.locator('.hero .actions button').first().hover()
+ const first=await title()
+ await p.waitForTimeout(6500)
+ assert.equal(await title(),first)
+ await p.mouse.move(5,5)
+ await p.waitForFunction(first=>document.querySelector('.hero h1').textContent!==first,first,{timeout:8000})
+})
+test('a watched episode leads to the next one',async t=>{
+ const p=await open(t)
+ await p.evaluate(()=>fetchLibrary({ids:[1000105]}).then(r=>registerMovies(r.rows)))
+ await view(p,-1000105,2,'Tập 3')
+ await p.evaluate(()=>details(-1000105))
+ assert.match(await play(p),/Xem tiếp · Tập 4/)
+ await p.evaluate(()=>{modal.close();current=-1000105;movieDetails(-1000105,true)})
+ await p.locator('article strong:text("Tập 4")').waitFor()
+ // Stopped halfway: stay on the same episode.
+ await p.evaluate(()=>modal.close())
+ await view(p,-1000105,1,'Tập 2',{},{time:300,duration:1200})
+ await p.evaluate(()=>details(-1000105))
+ assert.match(await play(p),/Xem tiếp · Tập 2/)
+ await p.evaluate(()=>modal.close())
+ await view(p,-1000105,3,'Tập 4',{last:true})
+ await p.evaluate(()=>details(-1000105))
+ assert.match(await play(p),/Xem lại · Tập 4/)
+})
+test('a dubbed version is not the next episode of a film',async t=>{
+ const p=await open(t)
+ await p.evaluate(()=>fetchLibrary({ids:[1000106]}).then(r=>registerMovies(r.rows)))
+ await view(p,-1000106,0,'Full')
+ await p.evaluate(()=>details(-1000106))
+ assert.match(await play(p),/Xem lại · Full/)
+})
+test('finished titles leave Continue watching',async t=>{
+ const p=await open(t)
+ await view(p,-1000104,3,'Tập 4',{last:true})
+ await view(p,-1000106,0,'Full')
+ await view(p,-1000105,1,'Tập 2')
+ await p.reload()
+ await p.waitForSelector('.resume-shelf .card')
+ assert.deepEqual(await p.locator('.resume-shelf .card').evaluateAll(a=>a.map(e=>e.dataset.movie)),['-1000105'])
+ assert.match(await p.locator('.resume-shelf .caption').innerText(),/Đã xem Tập 2/)
+})
+test('the reset button is readable',async t=>{
+ const p=await open(t)
+ await p.goto('https://fixture.test/?a#/tim?q=khong')
+ assert.deepEqual(await p.locator('.no-results button').evaluate(e=>[getComputedStyle(e).color,getComputedStyle(e).backgroundColor]),['rgb(17, 17, 17)','rgb(255, 255, 255)'])
+})
+test('keyboard focus survives new content',async t=>{
+ const p=await open(t)
+ await p.goto('https://fixture.test/?a#/kham-pha')
+ await p.focus('#pager button');await p.keyboard.press('Enter')
+ await p.waitForFunction(()=>document.activeElement.dataset.movie==='-1000111')
+ await p.keyboard.press('Enter')
+ await p.waitForSelector('.episodes button')
+ await p.locator('.episodes button').nth(1).focus();await p.keyboard.press('Enter')
+ await p.waitForFunction(()=>document.activeElement.matches('article strong'))
+})
+test('the tab title follows the page and film',async t=>{
+ const p=await open(t),home=await p.title()
+ await p.evaluate(()=>go(3))
+ assert.equal(await p.title(),'Lịch sử xem • KPhim')
+ await p.evaluate(()=>go(0))
+ assert.equal(await p.title(),home)
+ await p.evaluate(()=>details(-1000101));await p.waitForSelector('.episodes button')
+ assert.equal(await p.title(),'Phim & 1 • KPhim')
+ await p.locator('.episodes button').nth(1).click()
+ await p.waitForFunction(()=>document.title==='Phim & 1 · Tập 2 • KPhim')
+ await p.click('#close')
+ await p.waitForFunction(t=>document.title===t,home)
+})
+test('a backdrop click closes details but not a playing film',async t=>{
+ const p=await open(t),isOpen=()=>p.evaluate(()=>modal.open)
+ await p.evaluate(()=>details(-1000101));await p.waitForSelector('.episodes button')
+ await p.locator('#synopsis').evaluate(e=>e.parentElement.click())
+ assert.equal(await isOpen(),true)
+ await p.mouse.click(15,430)
+ assert.equal(await isOpen(),false)
+ await p.evaluate(()=>{details(-1000101)});await p.waitForSelector('.episodes button')
+ await p.locator('.episodes button').first().click();await p.waitForSelector('article iframe')
+ await p.mouse.click(15,430)
+ assert.equal(await isOpen(),true)
+})
+test('the password can be shown and is hidden again on submit',async t=>{
+ const p=await open(t,{viewport:{width:320,height:640}})
+ await p.goto('https://fixture.test/login.html')
+ const type=()=>p.locator('[name=password]').getAttribute('type')
+ await p.fill('[name=user]','tester');await p.fill('[name=password]','sample')
+ await p.click('#reveal')
+ assert.equal(await type(),'text')
+ await p.click('#submit')
+ await p.getByText('Sai mật khẩu').waitFor()
+ assert.equal(await type(),'password')
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),320)
+})

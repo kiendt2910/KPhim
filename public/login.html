@@ -8,6 +8,7 @@ svg{display:block;color:#ff2938}h1{font-size:24px;margin:18px 0 4px}p{margin:0 0
 [hidden]{display:none}label{display:block;font-size:14px;margin-bottom:14px}
 input{display:block;width:100%;height:48px;margin-top:6px;padding:0 14px;border-radius:10px;border:1px solid #535358;background:#111215;color:#fff;font:inherit;font-size:16px}
 button{width:100%;height:48px;margin-top:6px;border:0;border-radius:10px;background:#fff;color:#111;font:inherit;font-weight:700;cursor:pointer}
+.secret{position:relative}.secret input{padding-right:72px}input::-ms-reveal{display:none}#reveal{position:absolute;right:2px;bottom:2px;width:64px;height:44px;margin:0;background:transparent;color:#d5d8e0;font-size:14px}
 button:disabled{opacity:.6}input:focus-visible,button:focus-visible{outline:3px solid #ff7b80;outline-offset:2px}
 #error{color:#ffb7b6;margin:14px 0 0;min-height:21px}
 #error:empty{display:none}
@@ -18,13 +19,13 @@ button:disabled{opacity:.6}input:focus-visible,button:focus-visible{outline:3px 
 <div class="brand" aria-hidden="true"><svg viewBox="0 0 32 34" width="34" fill="currentColor" aria-hidden="true"><path d="M1 1h7v13L21 1h10L16 16l15 17H21L8 19v14H1z"/><path fill="#fff" d="M22 12l9 5-9 5z"/></svg>PHIM</div>
 <h1>Đăng nhập KPhim</h1><p>Đăng nhập hoặc dùng mã mời để tạo tài khoản.</p>
 <label>Tài khoản<input name="user" autocomplete="username" autocapitalize="none" required></label>
-<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+<div class="secret"><label>Mật khẩu<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label><button type="button" id="reveal" aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button></div>
 <label id="invite" hidden>Mã mời của quản trị viên<input name="code" autocomplete="off" maxlength="32"></label>
-<button>Đăng nhập</button>
+<button id="submit">Đăng nhập</button>
 <button type="button" id="switch" style="background:transparent;color:#f4f4f4;font-size:14px">Đăng ký bằng mã mời</button>
 <p id="error" role="alert"></p></form>
 <script>
-const form=document.querySelector('form'),error=document.querySelector('#error'),button=document.querySelector('button')
+const form=document.querySelector('form'),error=document.querySelector('#error'),button=document.querySelector('#submit')
 const toggle=document.querySelector('#switch'),invite=document.querySelector('#invite')
 let registering=false
 function mode(next){
@@ -41,6 +42,13 @@ function mode(next){
  error.textContent=''
 }
 toggle.onclick=()=>mode(!registering)
+const reveal=document.querySelector('#reveal')
+function show(on){
+ form.password.type=on?'text':'password'
+ reveal.textContent=on?'Ẩn':'Hiện'
+ reveal.setAttribute('aria-pressed',String(on))
+}
+reveal.onclick=()=>{show(form.password.type==='password');form.password.focus()}
 function readInvite(){
  const code=new URLSearchParams(location.hash.slice(1)).get('invite')
  if(!code)return
@@ -51,7 +59,7 @@ function readInvite(){
 readInvite()
 window.addEventListener('hashchange',readInvite)
 form.onsubmit=async e=>{
- e.preventDefault();error.textContent='';button.disabled=toggle.disabled=true
+ e.preventDefault();show(false);error.textContent='';button.disabled=toggle.disabled=true
  try{
   const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:registering?'register':'login',code:registering?form.code.value:undefined,user:form.user.value,password:form.password.value})})
   if(r.ok&&registering){

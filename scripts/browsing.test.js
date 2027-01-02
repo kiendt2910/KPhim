@@ -18,6 +18,7 @@ async function open(t,options={}){
   if(u.pathname==='/api/catalog')return json([])
   if(u.pathname==='/api/movies'){
    if(q.has('check'))return json({state:'available'})
+   if(q.get('id')==='1000199')return json({items:[],reason:'embed',link:'https://phim.nguonc.com/phim/magic-kaito'})
    const names=q.get('id')==='1000106'?['Full','Thuyết Minh']:['Tập 1','Tập 2','Tập 3','Tập 4']
    return json({provider:'Fixture',items:names.map(name=>({name,url:'about:blank',options:[{provider:'VSMOV',url:'about:blank'}]}))})
   }
@@ -26,6 +27,7 @@ async function open(t,options={}){
    if(q.has('metadata'))return json({rows:[]})
    if(q.has('ids'))return json({rows:q.get('ids').split(',').map(id=>film(id-1000100))})
    if(q.get('q')==='khong')return json({rows:[]})
+   if(q.get('q')==='kaito')return json({total:2,rows:[film(5),{...film(99),playable:false}]})
    if(q.has('spotlight')||q.has('home'))return json({rows:[1,2,3].map(i=>({...film(i),trend:i,shelf:'Anime'}))})
    const page=Number(q.get('page'))
    return json({total:20,more:page===0,rows:Array.from({length:10},(_,i)=>film(page*10+i+1))})
@@ -40,6 +42,8 @@ async function open(t,options={}){
 // An ended episode is stored as time 0 with a duration.
 const view=(p,i,episode,name,extra={},point={time:0,duration:1200})=>p.evaluate(([i,episode,name,extra,point])=>{
  times[i]={episode,name,date:Date.now(),...extra};persistHistory();savePosition(positionKey(i,name),point)},[i,episode,name,extra,point])
+// Closing goes back in history, which finishes a moment later.
+const close=async p=>{await p.evaluate(()=>modal.close());await p.waitForFunction(()=>!opened&&!location.hash.includes('phim='))}
 const play=p=>p.locator('#detailPlay:enabled').innerText()
 
 test('the banner waits while the mouse rests on it',async t=>{
@@ -57,14 +61,15 @@ test('a watched episode leads to the next one',async t=>{
  await view(p,-1000105,2,'Tập 3')
  await p.evaluate(()=>details(-1000105))
  assert.match(await play(p),/Xem tiếp · Tập 4/)
- await p.evaluate(()=>{modal.close();current=-1000105;movieDetails(-1000105,true)})
+ await close(p)
+ await p.evaluate(()=>{current=-1000105;movieDetails(-1000105,true)})
  await p.locator('article strong:text("Tập 4")').waitFor()
  // Stopped halfway: stay on the same episode.
- await p.evaluate(()=>modal.close())
+ await close(p)
  await view(p,-1000105,1,'Tập 2',{},{time:300,duration:1200})
  await p.evaluate(()=>details(-1000105))
  assert.match(await play(p),/Xem tiếp · Tập 2/)
- await p.evaluate(()=>modal.close())
+ await close(p)
  await view(p,-1000105,3,'Tập 4',{last:true})
  await p.evaluate(()=>details(-1000105))
  assert.match(await play(p),/Xem lại · Tập 4/)
@@ -137,4 +142,18 @@ test('the password can be shown and is hidden again on submit',async t=>{
  await p.getByText('Sai mật khẩu').waitFor()
  assert.equal(await type(),'password')
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),320)
+})
+test('a film only Nguồn C can play is found by name and opens there',async t=>{
+ const p=await open(t)
+ await p.goto('https://fixture.test/?a#/tim?q=kaito')
+ await p.waitForSelector('#matches .result-row >> nth=1')
+ const summaries=await p.locator('.result-progress').allInnerTexts()
+ assert.match(summaries[0],/Vietsub/)
+ assert.match(summaries[1],/Xem tại Nguồn C/)
+ await p.locator('#matches .result-row').nth(1).click()
+ assert.match(await play(p),/Xem tại Nguồn C/)
+ assert.match(await p.locator('#choices').innerText(),/không cho phát phim này trên KPhim/)
+ await p.evaluate(()=>{window.open=(...args)=>{window.outside=args}})
+ await p.click('#detailPlay')
+ assert.deepEqual(await p.evaluate(()=>outside),['https://phim.nguonc.com/phim/magic-kaito','_blank','noopener'])
 })

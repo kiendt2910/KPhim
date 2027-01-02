@@ -424,7 +424,7 @@ function searchList(ids){
   const original=m.original&&m.original!==name?'<span class="result-original">'+m.original+'</span>':''
   const progress=i<0?m.progress:films[i][3]?films[i][3]+' phút':episodes(i).length+' tập có sẵn'
   const facts=[format(i),year,m.country].filter(Boolean).join(' · ')
-  const summary=[partLabel(i),progress,m.duration,subtitle(i)].filter(Boolean).join(' · ')
+  const summary=[partLabel(i),progress,m.duration,unconfirmed.has(i)?'Xem tại Nguồn C ↗':subtitle(i)].filter(Boolean).join(' · ')
   const rating=m.ratingKey?' data-rating="'+m.ratingKey+'"':''
   const tags=displayGenres(i).join(' · ')
   return '<li><button class="result-row" data-movie="'+i+'" onclick="details('+i+')">'+
@@ -845,7 +845,7 @@ function registerMovies(rows){
  labels.set(-id,{pending:!!pending,providers:providers?.map(k=>({kk:"PhimAPI",nc:"Nguồn C",vod:"VodPhim",vs:"VSMOV"}[k])).filter(Boolean).join(" / ")||prev?.providers,genres:tags,family,unresolved,label:clean(label),part:Number(part),ratingKey,
   country:clean(d.country),original:clean(d.original),progress:clean(d.progress),duration:clean(d.duration)||prev?.duration})
   if(!films[-id])movies.push(-id)
-  if(playable===false)unconfirmed.add(-id)
+  if(playable===false)unconfirmed.add(-id);else if(playable)unconfirmed.delete(-id)
   films[-id]=[img,clean(d.name),clean(d.year),clean(d.progress||'HD'),clean(d.kind),'',clean(d.description),'',0,clean([d.country,d.original].filter(Boolean).join(' · '))]
   applyMeta(-id,metadataById.get(-id)||meta)
   ids.push(-id)
@@ -869,7 +869,7 @@ async function browse(offset){
   const result=await fetchLibrary({page:offset,kind:filter,q:query,sort:sortMode,...facets},request.signal)
   if(!pager.isConnected||request.signal.aborted)return
   pager.setAttribute('aria-busy','false')
-  const ids=registerMovies(result.rows.filter(r=>r.playable!==false))
+  const ids=registerMovies(result.rows.filter(r=>r.playable!==false||query.trim()))
   if(result.fuzzy)$('#matches').insertAdjacentHTML('beforeend','<p>Gợi ý gần đúng</p>')
   // YouTube titles go after the last page, so results never jump while loading.
   $('#extra').hidden=!!result.more
@@ -1188,7 +1188,9 @@ async function movieDetails(i,startNow=false,tap,preferred,note){
    if(version===detailVersion&&current===i&&$('#choices')){
     setDetailPlay('Chưa có nguồn')
     if(!films[i][6])$('#synopsis').textContent=data.description||''
-    const reason=({offline:'Chưa kết nối được Nguồn C.',missing:'Chưa có tập Vietsub đầy đủ với liên kết hợp lệ.',embed:'Nguồn C có phim này nhưng không cho phát trên KPhim, và chưa tìm thấy bản trùng khớp ở nguồn khác.'})[data.reason]||'Chưa tìm thấy tập Vietsub phát được.'
+    const outside=/^https:\/\/phim\.nguonc\.com\/phim\/[^\s"'<>]+$/.test(data.link)?data.link:''
+    if(outside)setDetailPlay('Xem tại Nguồn C ↗',()=>window.open(outside,'_blank','noopener'))
+    const reason=({offline:'Chưa kết nối được Nguồn C.',missing:'Chưa có tập Vietsub đầy đủ với liên kết hợp lệ.',embed:'Nguồn C không cho phát phim này trên KPhim, và chưa có bản trùng khớp ở nguồn khác. Bạn có thể xem trên trang của họ, nơi có thể có quảng cáo.'})[data.reason]||'Chưa tìm thấy tập Vietsub phát được.'
     $('#choices').innerHTML='<p>'+reason+'</p><button onclick="details('+i+')">Kiểm tra lại</button>'
    }
    return

@@ -10,12 +10,12 @@ await pg.exec(`INSERT INTO movies(identity_key,modified,data,search_text,playabl
  ('b',now(),'{"name":"Visible"}','visible',true),
  ('c',now(),'{"name":"Adult","adult":true}','adult',false);
  INSERT INTO movie_sources(provider,slug,movie_id) SELECT 'nc','nc-'||identity_key,id FROM movies;`)
-const rows=['a','b','c','missing'].map(k=>({nc:'nc-'+k,kk:'kk-'+k,data:{genre:'Hoạt hình',country:null},search:'new '+k}))
+const rows=['a','b','c','missing'].map(k=>['nc-'+k,'kk-'+k,'Hoạt hình','','Hoạt hình'])
 const sql={query:async(text,args)=>(await pg.query(text,args)).rows}
 const run=()=>relink(sql,rows)
 assert.equal(await run(),1)
 const all=(await pg.query('SELECT identity_key k,data,playable,search_text FROM movies ORDER BY k')).rows
-assert.deepEqual(all[0],{k:'a',data:{name:'Hidden',year:'2018',genre:'Hoạt hình'},playable:true,search_text:'new a'})
+assert.deepEqual(all[0],{k:'a',data:{kind:'Hoạt hình',name:'Hidden',year:'2018',genre:'Hoạt hình'},playable:true,search_text:'hidden hoat hinh'})
 assert.equal(all[1].search_text,'visible')
 assert.equal(all[2].playable,false)
 assert.deepEqual((await pg.query("SELECT slug FROM movie_sources WHERE provider='kk'")).rows,[{slug:'kk-a'}])

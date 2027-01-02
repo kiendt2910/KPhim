@@ -116,11 +116,12 @@ export default async function handler(req,res){
    ${genre==='Hoạt hình'?sql`and ${animation}`:sql`and (${genre}='' or c.genres @> array[${genre}]::text[] ${genre?sql`or jsonb_exists(cm.payload->'genres',${genre}::text)`:sql``})`}
    and (${country}='' or string_to_array(m.data->>'country',', ') @> array[${country}]::text[])
    and (${year}='' or m.data->>'year'=${year})`
+  // Titles that only Nguồn C can play appear when searched by name, after everything playable here.
   // Every word may match a different field; the compact form lets "spiderman" find "spider man".
   const find=(match,score,expand=false)=>{
    const includeFamily=expand&&!single&&text.length>=2
    const where=parts?sql`${family}=(select ${family} from movies m left join catalog_meta c on c.movie_id=m.id where m.id=${parts})`:
-   selected.length?sql`m.id=any(${selected}::int[])`:sql`m.playable and ${filters} and ${includeFamily?sql`true`:match}`
+   selected.length?sql`m.id=any(${selected}::int[])`:sql`(m.playable or ${!!text}) and ${filters} and ${includeFamily?sql`true`:match}`
   const sort=single?'':String(req.query.sort||'new')
   const orders=new Map([
    ['updated',sql`p.modified desc,p.id`],['earliest',sql`p.modified,p.id`],
@@ -130,7 +131,8 @@ export default async function handler(req,res){
    ['week',sql`p.starts desc nulls last,p.modified desc,p.id`]
   ])
   const baseOrder=parts?sql`p.part,p.id`:orders.get(sort)||sql`p.playable desc,p.score desc,p.modified desc,p.id`
-  const order=includeFamily?sql`p.direct_match desc,${baseOrder}`:baseOrder
+  const ranked=single||!text?baseOrder:sql`p.playable desc,${baseOrder}`
+  const order=includeFamily?sql`${text?sql`p.playable desc,`:sql``}p.direct_match desc,${baseOrder}`:ranked
   const extra=['az','za'].includes(sort)?sql`,btrim(m.data->>'name') as title`:
    ['new','old'].includes(sort)?sql`,substring(m.data->>'year' from '^[0-9]{4}$') as release_year`:
    sort==='week'?sql`,weekly.starts`:sql``

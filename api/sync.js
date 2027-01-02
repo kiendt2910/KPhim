@@ -1,5 +1,6 @@
 import {collectPartners,savePartners} from '../lib/partners.js'
 import {refresh} from '../lib/movies.js'
+import {relink} from '../lib/relink.js'
 import {neon} from '@neondatabase/serverless'
 import {collect,feeds} from '../lib/feed.js'
 export default async function handler(req,res){
@@ -16,6 +17,7 @@ export default async function handler(req,res){
   return response.text()
  })
  const report=await movies
+ report.relinked=await relink(sql).catch(()=>null)
  report.partners=await savePartners(sql,await incoming).catch(()=>({error:'Sync failed'}))
 
  if(rows.length)await sql`insert into kphim_videos(code,title,channel,genre,lang,published)

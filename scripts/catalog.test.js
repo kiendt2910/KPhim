@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {buildCatalog} from '../lib/catalog.js'
 import {resolve} from '../lib/playback.js'
-import {relinkRows} from './relink.js'
+import {relinkRows} from '../lib/relink.js'
 const film=(name,original,extra={})=>({name,original_name:original,slug:'nc-film',year:2018,current_episode:'FULL',total_episodes:1,time:'110 phút',language:'Vietsub + Lồng Tiếng',tmdb:{id:493006,type:'movie'},...extra})
 const other=(name,origin,extra={})=>({name,origin_name:origin,slug:'kk-film',year:2018,type:'hoathinh',episode_current:'Full',time:'110 phút',lang:'Vietsub',tmdb:{id:null,type:null},category:[],country:[],...extra})
 const linked=(a,b)=>buildCatalog([a],[b]).movies[0].playable

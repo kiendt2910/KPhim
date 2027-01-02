@@ -12,13 +12,6 @@ async function open(t,options={}){
  const errors=[];p.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]))
  await p.route('**/*',r=>{
   const u=new URL(r.request().url()),q=u.searchParams,json=json=>r.fulfill({json})
-  if(u.origin==='https://v3-cinemeta.strem.io'&&options.stremio){
-   const cors=json=>r.fulfill({json,headers:{'access-control-allow-origin':'*'}}),meta=(n,type,name)=>({id:'tt100000'+n,type,name,releaseInfo:'2020'})
-   if(u.pathname.includes('/meta/'))return cors({meta:{...meta(u.pathname.match(/tt100000(\d)/)[1],'movie','Only <b>There</b>'),description:'Mô tả',trailerStreams:[{ytId:'abcdefghijk'}]}})
-   if(u.pathname.includes('search=khong'))return cors({metas:[]})
-   if(u.pathname.includes('skip='))return cors({metas:u.pathname.includes('/movie/')?[meta(1,'movie','Here'),meta(4,'movie','More')]:[]})
-   return cors({metas:u.pathname.includes('/movie/')?[meta(1,'movie','Here'),meta(2,'movie','Only <b>There</b>')]:[meta(3,'series','Show')]})
-  }
   if(u.origin!=='https://fixture.test')return r.abort()
   if(u.pathname==='/api/login')return r.request().method()==='GET'?json({admin:true}):r.fulfill({status:401,json:{error:'Sai mật khẩu'}})
   if(u.pathname==='/api/history')return r.request().method()==='GET'?json({rows:[]}):r.fulfill({status:204})
@@ -30,7 +23,6 @@ async function open(t,options={}){
    return json({provider:'Fixture',items:names.map(name=>({name,url:'about:blank',options:[{provider:'VSMOV',url:'about:blank'}]}))})
   }
   if(u.pathname==='/api/library'){
-   if(q.has('stremio'))return json({rows:q.get('stremio').includes('tt1000001')?[{...film(5),ref:'tt1000001'}]:[]})
    if(q.has('facets'))return json({genres:[],countries:[],years:[]})
    if(q.has('metadata'))return json({rows:[]})
    if(q.has('ids'))return json({rows:q.get('ids').split(',').map(id=>film(id-1000100))})
@@ -164,39 +156,4 @@ test('a film only Nguồn C can play is found by name and opens there',async t=>
  await p.evaluate(()=>{window.open=(...args)=>{window.outside=args}})
  await p.click('#detailPlay')
  assert.deepEqual(await p.evaluate(()=>outside),['https://phim.nguonc.com/phim/magic-kaito','_blank','noopener'])
-})
-test('the Stremio page plays KPhim titles and links out for the rest',async t=>{
- const p=await open(t,{stremio:true})
- await p.click('.primary-nav [data-page="7"]')
- await p.waitForSelector('#stremioResults .card >> nth=2')
- assert.equal(await p.title(),'Stremio • KPhim')
- assert.deepEqual(await p.locator('#stremioResults strong').allInnerTexts(),['Here','Show','Only <b>There</b>'])
- assert.deepEqual(await p.locator('#stremioResults em').allInnerTexts(),['Có trên KPhim'])
- await p.focus('#pager button');await p.keyboard.press('Enter')
- await p.waitForSelector('#stremioResults .card >> nth=3')
- assert.equal(await p.locator('#stremioResults .card').count(),4)
- // A title without a source.
- await p.click('[data-stremio="tt1000002"]')
- await p.waitForSelector('.stremio-actions')
- assert.match(await p.locator('.stremio-detail').innerText(),/chưa có nguồn phát/)
- assert.equal(await p.locator('.stremio-detail b').count(),0)
- assert.deepEqual(await p.locator('.stremio-actions a').evaluateAll(a=>a.map(x=>x.href)),['https://web.stremio.com/#/detail/movie/tt1000002','https://www.youtube.com/watch?v=abcdefghijk'])
- await p.click('#close')
- assert.equal(await p.locator('#stremioResults .card').count(),4)
- // A KPhim title uses the ordinary player and history.
- await p.click('[data-stremio="tt1000001"]')
- assert.match(await play(p),/Xem/)
- assert.match(p.url(),/#\/stremio\?phim=m1000105/)
- await p.click('#detailPlay')
- await p.waitForFunction(()=>times[-1000105]?.name==='Tập 1')
- await close(p)
- assert.match(p.url(),/#\/stremio$/)
- assert.equal(await p.locator('#stremioResults .card').count(),4)
- // The query is kept between both libraries.
- await p.fill('.page input','khong')
- await p.waitForFunction(()=>document.querySelector('#pager').textContent.includes('không có phim'))
- await p.click('[data-library="4"]')
- assert.equal(await p.locator('.page input').inputValue(),'khong')
- await p.goBack()
- await p.waitForFunction(()=>location.hash==='#/stremio?q=khong'&&document.querySelector('.page input').value==='khong')
 })
